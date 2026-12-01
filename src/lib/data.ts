@@ -242,7 +242,7 @@ export const professionalExperiences: Array<{
 			'Architected a containerized FastAPI Python microservice featuring a database-backed async worker pool with renewable job leases, concurrency/rate throttling, and checkpointed retries.',
 			'Built a multi-step LLM location analysis and district-cached site brief pipeline grounded with Google Maps and Google Search, combining deterministic rent-fairness statistics with automated PowerPoint deck generation.'
 		],
-		period: 'February 2026 - Present',
+		period: 'February 2026 - November 2026',
 		link: 'https://www.siteseeker.id'
 	},
 	{
