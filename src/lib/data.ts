@@ -20,9 +20,9 @@ export const projects: Record<
 		content:
 			'A Human Resource management system designed to streamline administration for employees and managers. Features a personal dashboard for tracking attendance, leave, and salary, alongside a management portal for overseeing requests, managing employee data, and exporting reports.',
 		details: [
-			'White-label HR management system built with SvelteKit, Drizzle ORM, PostgreSQL, and Tailwind CSS, packaged as a Docker Compose stack with Traefik HTTPS and live admin configuration.',
-			'Supports GPS-geofenced attendance with camera check-in/out capture, holiday-aware multi-approver leave workflows with automated anniversary quota cron jobs, and itemized reimbursement claims with mileage tracking.',
-			'Implements Indonesian payroll calculations (PPh 21 TER gross/net modes, December annualization, BPJS Kesehatan & Ketenagakerjaan), Argon2 session auth with rate limiting, RBAC, audit logs, and PWA push notifications.'
+			'Built a white-label HRIS with SvelteKit, Drizzle ORM, PostgreSQL, and Tailwind CSS, packaged in Docker Compose with Traefik HTTPS and live admin configuration.',
+			'Implemented GPS-geofenced photo attendance, holiday-aware multi-approver leave workflows with automated anniversary accruals, and itemized mileage/receipt reimbursements.',
+			'Engineered Indonesian payroll calculations (PPh 21 TER gross/net, December annualization, BPJS), Argon2 rate-limited auth, RBAC, audit logs, and PWA push notifications.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
 		link: 'https://pxr0.pages.dev/?project=panopticon&splash=false#projects',
@@ -33,9 +33,9 @@ export const projects: Record<
 		content:
 			'A manga reading website that aggregates from multiple sources to get the latest chapters. Uses Supabase for remote database and authentication. Uses Dexie.js for a local cache to save on remote database bandwidth.',
 		details: [
-			'Manga reading web app that aggregates chapters across multiple external sources via a companion Bun scraping pipeline, paired with a SvelteKit frontend and Supabase authentication/database.',
-			'Uses Dexie.js (IndexedDB) for multi-table client caching alongside a Service Worker for offline chapter downloads and reduced bandwidth.',
-			'Includes AniList integration, fuzzy search, synced reading history, and an admin panel with source health monitoring, report moderation, announcements, and database browsing.'
+			'Built a multi-source manga reader pairing a SvelteKit frontend and Supabase backend/auth with a companion Bun scraping pipeline.',
+			'Implemented Dexie.js (IndexedDB) client caching and a Service Worker for offline chapter downloads and reduced database bandwidth.',
+			'Added AniList sync, fuzzy search, reading history, and an admin panel for source health monitoring, moderation, and database browsing.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'Supabase', 'Dexie.js'],
 		link: 'https://pxr0.pages.dev/?project=yorishiro&splash=false#projects',
@@ -47,9 +47,9 @@ export const projects: Record<
 		content:
 			'A minimal Android music player built with Kotlin, Jetpack Compose, and a custom JNI layer for direct USB DAC playback. Features a click wheel interface, local and remote music libraries, offline downloads, and support for FLAC, ALAC, and DSD audio.',
 		details: [
-			'Minimal Android music player built in Kotlin and Jetpack Compose with a monochrome pixel interface, custom click-wheel gesture navigation, standby wake-into-gesture handling, and per-device audio/EQ profiles.',
-			'Native JNI audio modules (FLAC, ALAC, DSD, and USB isochronous transport) to bypass Android audio mixing for direct USB DAC playback with automatic fallback and PCM conversion or bit-perfect DoP.',
-			'Integrates USB HID hardware parametric EQ programming for supported DACs, live playback/USB output diagnostics, local folder scanning, and remote library streaming with offline downloads.'
+			'Built a minimal Android music player in Kotlin and Jetpack Compose featuring a monochrome pixel UI, click-wheel gesture navigation, standby wake gestures, and per-device EQ profiles.',
+			'Developed native C++/JNI audio modules (FLAC, ALAC, DSD, USB isochronous transport) to bypass Android audio mixing for direct USB DAC playback with PCM/bit-perfect DoP and automatic fallback.',
+			'Integrated USB HID hardware parametric EQ programming, live USB/playback diagnostics, local folder scanning, and remote streaming with offline downloads.'
 		],
 		tags: ['Mobile', 'Android', 'Kotlin', 'Jetpack Compose', 'C++', 'JNI'],
 		link: 'https://github.com/PXR05/cymatic',
@@ -61,9 +61,9 @@ export const projects: Record<
 		content:
 			'An offline capable web music player built with SvelteKit, designed to work with a self-hosted backend. Supports library browsing and search, playlist management, queue control, listening history, and offline playback through local caching.',
 		details: [
-			'Offline-capable web music player built with SvelteKit, Tailwind CSS, Dexie.js, and virtualized lists, deployable via Docker, Cloudflare, or static builds with runtime-switchable backend URLs.',
-			'Connects to the self-hosted AudioStream backend through a capability-driven client boundary supporting library search, playlists, stream tickets, folder/remote uploads, similarity-based radio queues, and admin management.',
-			'Provides IndexedDB-backed offline track downloads, metadata caching, queue control, listening history, EQ preset sync, and a mobile-optimized player interface.'
+			'Built an offline-capable web music player with SvelteKit, Tailwind CSS, Dexie.js, and virtualized lists, supporting Docker, Cloudflare, and static deployments with runtime-switchable backends.',
+			'Integrated a capability-driven client for the self-hosted AudioStream backend covering library search, playlists, stream tickets, uploads, similarity radio queues, and admin tools.',
+			'Implemented IndexedDB offline track downloads, metadata caching, queue/history management, EQ preset sync, and a mobile-optimized player UI.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js'],
 		link: 'https://github.com/PXR05/cadence',
@@ -75,9 +75,9 @@ export const projects: Record<
 		content:
 			'A note-taking app that uses Markdown for formatting and extended with various QoL features. Built using Svelte and TipTap for the text editor. Data stored locally in IndexedDB with optional backup using Google Drive.',
 		details: [
-			'Markdown note-taking app built with SvelteKit and TipTap featuring custom extensions for slash commands, block drag handles, search-and-replace, image uploads, tables, task lists, KaTeX math, syntax-highlighted code blocks, and a live table of contents.',
-			'Stores hierarchical notebooks locally in IndexedDB via Dexie.js with content hashing and versioning, paired with full-text search and ZIP import/export.',
-			'Supports optional Google Drive OAuth synchronization via Better Auth and server-side Drive API endpoints for cross-device backup.'
+			'Built a Markdown note-taking app with SvelteKit and custom TipTap extensions for slash commands, block drag handles, search-and-replace, tables, KaTeX math, syntax highlighting, and live TOC.',
+			'Implemented local-first hierarchical notebook storage in IndexedDB (Dexie.js) with content hashing, versioning, full-text search, and ZIP import/export.',
+			'Added optional Google Drive OAuth sync using Better Auth and server-side Drive API endpoints for cross-device backup.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js', 'Markdown', 'TipTap'],
 		link: 'https://monograph.pages.dev',
@@ -104,9 +104,9 @@ export const projects: Record<
 		content:
 			'A self-hosted file management system built with SvelteKit that provides secure file storage, organization, and sharing capabilities. This web app allows you to upload, organize, preview, and share files through an intuitive interface, basically a simple personal cloud storage that you control completely.',
 		details: [
-			'Self-hosted personal cloud storage built with SvelteKit, Drizzle ORM, PostgreSQL, Valkey, and Docker Compose, separating Svelte remote functions for metadata/folder operations from REST endpoints for binary streaming and XHR uploads.',
-			'Supports drag-and-drop uploads, virtualized folder browsing, inline file/image previews with LQIP placeholders, bulk ZIP operations, and recoverable trash management.',
-			'Secures private and shared access using Argon2 + Oslo session cookies, rate limiting, and permissioned share links (read/write access, expiration dates, public or email-restricted sharing).'
+			'Built self-hosted cloud storage with SvelteKit, Drizzle ORM, PostgreSQL, Valkey, and Docker Compose, separating remote functions for metadata from REST endpoints for binary streaming and XHR uploads.',
+			'Implemented drag-and-drop uploads, virtualized folder browsing, inline previews with LQIP placeholders, bulk ZIP actions, and recoverable trash.',
+			'Secured private and shared access with Argon2 + Oslo session cookies, rate limiting, and permissioned share links (read/write, expiration, public or email-restricted).'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
 		link: 'https://github.com/PXR05/kotak',
@@ -125,9 +125,9 @@ export const projects: Record<
 		content:
 			'Audio recorder app built in React Native with Expo. Able to record, mark, and transcribe recordings from audio to text',
 		details: [
-			'Cross-platform mobile audio recorder built with React Native and Expo for capturing voice notes and long-form recordings on device.',
-			'Supports timestamped marking during recording and playback to jump directly to key moments.',
-			'Integrates Whisper speech-to-text transcription to convert recorded audio into searchable text.'
+			'Built a cross-platform mobile audio recorder with React Native and Expo for capturing voice notes and long-form recordings.',
+			'Implemented timestamped markers during recording and playback for jumping directly to key moments.',
+			'Integrated Whisper speech-to-text transcription to convert recorded audio into searchable text.'
 		],
 		tags: ['Mobile', 'React Native', 'Expo', 'TypeScript', 'Whisper'],
 		link: 'https://github.com/PXR05/archive',
@@ -237,10 +237,10 @@ export const professionalExperiences: Array<{
 		content:
 			'Built and maintained the Siteseeker property platform, developing the SvelteKit frontend, contributing to the Laravel backend, and engineering a Python service with an async job queue for an LLM powered location analysis and automated PowerPoint report generation.',
 		details: [
-			'Built and maintained the Siteseeker SvelteKit web platform with property discovery, interactive Google Maps and nearby POI search, role-based portals for members, listers, and admins, draft autosave, and co-broke workflows.',
-			'Contributed to the Laravel REST API covering Sanctum auth, multi-role RBAC middleware, data endpoints, rate limiting, analytics tracking, S3-compatible object storage, and soft-delete restoration.',
-			'Architected a containerized FastAPI Python microservice featuring a database-backed async worker pool with renewable job leases, concurrency/rate throttling, and checkpointed retries.',
-			'Built a multi-step LLM location analysis and district-cached site brief pipeline grounded with Google Maps and Google Search, combining deterministic rent-fairness statistics with automated PowerPoint deck generation.'
+			'Built and maintained the Siteseeker SvelteKit platform, implementing property discovery, interactive Google Maps/POI search, role-based portals (member, lister, admin), draft autosave, and co-broke workflows.',
+			'Developed Laravel REST API features including Sanctum authentication, multi-role RBAC middleware, rate limiting, analytics tracking, S3-compatible object storage, and soft-delete recovery.',
+			'Architected a containerized FastAPI microservice with a database-backed async worker pool supporting renewable job leases, concurrency/rate throttling, and checkpointed retries.',
+			'Engineered a multi-step LLM location analysis and district-cached site brief pipeline grounded with Google Maps and Search, pairing deterministic rent-fairness stats with automated PowerPoint generation.'
 		],
 		period: 'February 2026 - November 2026',
 		link: 'https://www.siteseeker.id'
@@ -251,9 +251,9 @@ export const professionalExperiences: Array<{
 		content:
 			'Diagnosed scalability bottlenecks in a vendor-built WordPress site and led the migration to a decoupled SvelteKit and Laravel stack aligned with team capability and long-term maintainability.',
 		details: [
-			'Audited the legacy vendor-built WordPress implementation to identify structural scalability, performance, and maintainability bottlenecks as product requirements outgrew CMS constraints.',
-			'Designed the target decoupled architecture (SvelteKit frontend, Laravel REST API, and Dockerized services) aligned with the team’s capabilities and long-term operational ownership.',
-			'Led the phased migration and technical handoff from WordPress to the new stack, establishing API contracts, deployment workflows, and CI/CD foundations.'
+			'Audited the legacy vendor-built WordPress site to identify scalability, performance, and maintainability bottlenecks as product needs outgrew CMS limits.',
+			'Designed a decoupled target architecture (SvelteKit frontend, Laravel REST API, Dockerized services) aligned with team capabilities and long-term maintainability.',
+			'Led the phased migration and technical handoff from WordPress, establishing API contracts, deployment workflows, and CI/CD foundations.'
 		],
 		period: 'October 2025 - February 2026',
 		link: 'https://www.siteseeker.id'
@@ -264,9 +264,9 @@ export const professionalExperiences: Array<{
 		content:
 			'Designed and built Panopticon, an HR management system with employee and manager workflows for attendance, leave requests, salary records, employee administration, and report exports.',
 		details: [
-			'Designed and delivered Panopticon, a full-stack SvelteKit, Drizzle ORM, and PostgreSQL HRIS tailored to Indonesian compliance and company operations.',
-			'Implemented GPS-geofenced attendance with camera check-in/check-out capture, per-employee schedules, late/overtime detection, multi-approver leave workflows with holiday-aware calculations and anniversary cron jobs, and itemized mileage/receipt reimbursements.',
-			'Built an Indonesian payroll engine supporting CSV-driven monthly runs, PPh 21 TER gross/net tax modes with December annualization, BPJS deductions, RBAC, audit logging, and CSV/ZIP report exports.'
+			'Designed and delivered Panopticon, a full-stack HRIS built with SvelteKit, Drizzle ORM, and PostgreSQL for end-to-end employee and manager operations.',
+			'Built core HR workflows including GPS-geofenced photo attendance with shift/overtime tracking, multi-approver holiday-aware leave management with automated quota accruals, and itemized reimbursements.',
+			'Engineered an Indonesian-compliant payroll engine supporting CSV-driven monthly runs, PPh 21 TER (gross/net with December annualization), BPJS deductions, RBAC, audit logging, and CSV/ZIP exports.'
 		],
 		period: 'April 2025 - July 2025',
 		link: 'https://www.orcidmantis.co.id'
