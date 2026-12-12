@@ -151,6 +151,8 @@ export const projects: Record<
 	}
 };
 
+export const fullProjects = new Map(Object.entries(projects).filter(([id]) => id !== 'others'));
+
 type Contact = {
 	label: string;
 	value: string;
@@ -216,7 +218,7 @@ export const flatSkills: string[] = Object.values(skills).flat();
 export const profile = {
 	name: 'William',
 	surname: 'Luhur',
-	title: 'Software Developer',
+	title: 'Software Engineer',
 	location: 'Jakarta, Indonesia',
 	intro:
 		'Full-stack software engineer experienced building and operating web, mobile, and backend systems from architecture to deployment. Emphasizes practical architecture, fast iteration, and shipping reliable software under real-world constraints.'

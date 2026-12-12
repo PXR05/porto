@@ -92,9 +92,17 @@
 	<div class={cn('fixed bottom-4 left-4 z-10 print:hidden', currentRoute.dropdownClass)}>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
-				<Button variant="outline" size="icon" class="max-md:size-12">
-					<currentRoute.icon strokeWidth={1.5} />
-				</Button>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						aria-label="Switch layout"
+						variant="outline"
+						size="icon"
+						class="max-md:size-12"
+					>
+						<currentRoute.icon strokeWidth={1.5} />
+					</Button>
+				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="center" side="top" class="w-fit min-w-0 py-0">
 				{#each routes as route}

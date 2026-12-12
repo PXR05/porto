@@ -2,7 +2,8 @@
 	import { duration } from '#/routes/terminal/stores.ts';
 	import * as CarouselUI from '#lib/components/ui/carousel/index.js';
 	import type { CarouselAPI } from '#lib/components/ui/carousel/context.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 
 	let {
 		proj,
@@ -11,6 +12,7 @@
 		className,
 		animate = true,
 		preview = false,
+		fitImage = false,
 		onclick = () => {}
 	}: {
 		proj: string;
@@ -19,10 +21,60 @@
 		className?: string;
 		animate?: boolean;
 		preview?: boolean;
+		fitImage?: boolean;
 		onclick?: () => void;
 	} = $props();
 
 	let api = $state<CarouselAPI | undefined>(undefined);
+	let ratios = $state<number[]>([]);
+	let gallery = $state<HTMLDivElement | null>(null);
+	const ratio = $derived(ratios[index] ?? 2);
+	let viewportWidth = $state(0);
+	const canExpand = $derived(fitImage && viewportWidth > 768);
+	const expanded = $derived(canExpand && index > 0);
+
+	$effect.pre(() => {
+		if (!canExpand || !gallery) return;
+		const frame = gallery;
+		const slide = index;
+		const ready = ratios[slide];
+		const reduced = prefersReducedMotion.current;
+		const before = frame.getBoundingClientRect();
+		let animation: Animation | undefined;
+		let cancelled = false;
+
+		tick().then(() => {
+			if (cancelled || !ready) return;
+			const after = frame.getBoundingClientRect();
+			if (slide > 0) {
+				frame.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+			}
+			if (
+				reduced ||
+				!after.width ||
+				!after.height ||
+				(before.width === after.width && before.height === after.height)
+			)
+				return;
+			animation = frame.animate(
+				[
+					{ transform: `scale(${before.width / after.width}, ${before.height / after.height})` },
+					{ transform: 'none' }
+				],
+				{ duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+			);
+		});
+		return () => {
+			cancelled = true;
+			animation?.cancel();
+		};
+	});
+
+	function measureImage(image: Element, i: number) {
+		if (fitImage && image instanceof HTMLImageElement && image.naturalHeight) {
+			ratios[i] = image.naturalWidth / image.naturalHeight;
+		}
+	}
 
 	$effect(() => {
 		const target = index;
@@ -54,6 +106,10 @@
 	});
 
 	function handleKeyDown(event: KeyboardEvent) {
+		if (expanded && event.key === 'Escape') {
+			api?.scrollTo(0);
+			return;
+		}
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		event.preventDefault();
 		event.stopPropagation();
@@ -62,18 +118,24 @@
 	}
 </script>
 
+<svelte:window bind:innerWidth={viewportWidth} />
+
 {#snippet galleryImage(i: number)}
 	<img
 		alt="{proj}-{i}"
 		draggable="false"
 		src="/assets/{proj}_{i}.webp"
+		onload={(event) => measureImage(event.currentTarget, i)}
 		class="h-full w-full {preview ? 'object-contain' : 'object-cover'} object-center select-none"
 	/>
 {/snippet}
 
 <CarouselUI.Root
-	class="carousel-root {animate ? 'img' : ''} {className ?? ''}"
-	style="--duration: {animate ? $duration : 0}ms;"
+	bind:ref={gallery}
+	class="carousel-root {animate ? 'img' : ''} {className ?? ''} {fitImage
+		? 'fitted origin-top self-center'
+		: ''} {expanded ? 'expanded' : ''}"
+	style="--duration: {animate ? $duration : 0}ms; --ratio: {ratio};"
 	setApi={onInit}
 	onkeydown={handleKeyDown}
 	tabindex={0}
@@ -134,6 +196,16 @@
 		height: 100%;
 		width: 100%;
 		overflow: hidden;
+	}
+
+	:global(.carousel-root.fitted) {
+		height: auto;
+		aspect-ratio: var(--ratio);
+	}
+
+	:global(.carousel-root.fitted.expanded) {
+		--gutter: clamp(1rem, 3vmin, 2rem);
+		width: min(calc(100cqw - 2 * var(--gutter)), calc((100dvh - 2 * var(--gutter)) * var(--ratio)));
 	}
 
 	:global(.carousel-root [data-slot='carousel-content']) {
