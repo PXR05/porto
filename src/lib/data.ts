@@ -70,19 +70,6 @@ export const projects: Record<
 		carouselLength: 5,
 		highlight: true
 	},
-	monograph: {
-		title: 'Monograph',
-		content:
-			'A note-taking app that uses Markdown for formatting and extended with various QoL features. Built using Svelte and TipTap for the text editor. Data stored locally in IndexedDB with optional backup using Google Drive.',
-		details: [
-			'Built a Markdown note-taking app with SvelteKit and custom TipTap extensions for slash commands, block drag handles, search-and-replace, tables, KaTeX math, syntax highlighting, and live TOC.',
-			'Implemented local-first hierarchical notebook storage in IndexedDB (Dexie.js) with content hashing, versioning, full-text search, and ZIP import/export.',
-			'Added optional Google Drive OAuth sync using Better Auth and server-side Drive API endpoints for cross-device backup.'
-		],
-		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js', 'Markdown', 'TipTap'],
-		link: 'https://monograph.pages.dev',
-		carouselLength: 7
-	},
 	// preprocess: {
 	// 	title: 'Preprocess',
 	// 	content:
@@ -99,17 +86,30 @@ export const projects: Record<
 	// 	link: 'https://binarygame.pages.dev',
 	// 	carouselLength: 3
 	// },
-	kotak: {
-		title: 'Kotak',
+	// kotak: {
+	// 	title: 'Kotak',
+	// 	content:
+	// 		'A self-hosted file management system built with SvelteKit that provides secure file storage, organization, and sharing capabilities. This web app allows you to upload, organize, preview, and share files through an intuitive interface, basically a simple personal cloud storage that you control completely.',
+	// 	details: [
+	// 		'Built self-hosted cloud storage with SvelteKit, Drizzle ORM, PostgreSQL, Valkey, and Docker Compose, separating remote functions for metadata from REST endpoints for binary streaming and XHR uploads.',
+	// 		'Implemented drag-and-drop uploads, virtualized folder browsing, inline previews with LQIP placeholders, bulk ZIP actions, and recoverable trash.',
+	// 		'Secured private and shared access with Argon2 + Oslo session cookies, rate limiting, and permissioned share links (read/write, expiration, public or email-restricted).'
+	// 	],
+	// 	tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
+	// 	link: 'https://github.com/PXR05/kotak',
+	// 	carouselLength: 3
+	// },
+	audiosync: {
+		title: 'AudioSync',
 		content:
-			'A self-hosted file management system built with SvelteKit that provides secure file storage, organization, and sharing capabilities. This web app allows you to upload, organize, preview, and share files through an intuitive interface, basically a simple personal cloud storage that you control completely.',
+			'A native desktop app and CLI that syncs music from local folders, network shares, and streaming servers to USB music players and SD cards. Plug in a registered device to auto-sync from the system tray, or preview changes and transfer manually.',
 		details: [
-			'Built self-hosted cloud storage with SvelteKit, Drizzle ORM, PostgreSQL, Valkey, and Docker Compose, separating remote functions for metadata from REST endpoints for binary streaming and XHR uploads.',
-			'Implemented drag-and-drop uploads, virtualized folder browsing, inline previews with LQIP placeholders, bulk ZIP actions, and recoverable trash.',
-			'Secured private and shared access with Argon2 + Oslo session cookies, rate limiting, and permissioned share links (read/write, expiration, public or email-restricted).'
+			'Built a cross-platform native desktop app in pure Go with MyGo (no webview), featuring a monochrome pixel UI, system tray integration, auto-updates, and a guided terminal CLI.',
+			'Added support for local folders, SMB shares, Subsonic/Navidrome, Jellyfin, and OpenAPI-typed AudioStream sources, with artist, album, and playlist filters plus customizable folder layouts.',
+			'Implemented volume-ID auto-sync on device attach, previewable incremental transfers (Keep all or Mirror) with atomic writes, and on-the-fly FFmpeg transcoding to Opus, MP3, AAC, or OGG.'
 		],
-		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
-		link: 'https://github.com/PXR05/kotak',
+		tags: ['Desktop', 'Go', 'MyGo', 'FFmpeg', 'CLI'],
+		link: 'https://github.com/PXR05/audiosync',
 		carouselLength: 3
 	},
 	// kanade: {
@@ -120,6 +120,19 @@ export const projects: Record<
 	// 	link: 'https://github.com/PXR05/kanade',
 	// 	carouselLength: 3
 	// },
+	monograph: {
+		title: 'Monograph',
+		content:
+			'A note-taking app that uses Markdown for formatting and extended with various QoL features. Built using Svelte and TipTap for the text editor. Data stored locally in IndexedDB with optional backup using Google Drive.',
+		details: [
+			'Built a Markdown note-taking app with SvelteKit and custom TipTap extensions for slash commands, block drag handles, search-and-replace, tables, KaTeX math, syntax highlighting, and live TOC.',
+			'Implemented local-first hierarchical notebook storage in IndexedDB (Dexie.js) with content hashing, versioning, full-text search, and ZIP import/export.',
+			'Added optional Google Drive OAuth sync using Better Auth and server-side Drive API endpoints for cross-device backup.'
+		],
+		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js', 'Markdown', 'TipTap'],
+		link: 'https://monograph.pages.dev',
+		carouselLength: 7
+	},
 	archive: {
 		title: 'Archive',
 		content:
