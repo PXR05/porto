@@ -1,0 +1,137 @@
+---
+title: Why Your USB DAC Is Stuck at 48 kHz
+subtitle: AudioFlinger's 48 kHz mixer, the 147:160 resampling grid, JNI/C++ USB transport, and signed 24-bit DoP math.
+summary: Why standard Android audio APIs resample 44.1 kHz FLAC to 48 kHz, and how Cymatic talks directly to USB DACs over usbdevfs.
+projectId: cymatic
+tags:
+  - Android
+  - C++ / JNI
+  - USB Audio
+order: 3
+---
+
+<script lang="ts">
+	import CymaticResampler from '#lib/components/notes/CymaticResampler.svelte';
+	import CymaticDopFrame from '#lib/components/notes/CymaticDopFrame.svelte';
+</script>
+
+Playing a 44.1 kHz / 16-bit FLAC file to an external USB DAC on Android through `AudioTrack`, `ExoPlayer`, or `MediaPlayer` usually locks the DAC's sample-rate LED to **48 kHz**. Even if the hardware natively supports 44.1, 88.2, 176.4, or DSD, Android's default audio path alters the stream before it reaches the USB cable.
+
+For everyday listening on Bluetooth headphones, that resampling is rarely noticeable. Once you want bit-perfect PCM or need to send DSD wrapped inside a PCM container (DoP), understanding **AudioFlinger** explains why an app has to bypass the standard audio stack entirely.
+
+## AudioFlinger's 48 kHz mixer
+
+Standard Android app audio passes through a system-wide mixing server called **AudioFlinger**:
+
+```text
+App Decoder (44.1 kHz PCM)
+  -> AudioTrack (IPC shared memory)
+    -> AudioFlinger Mixer (resamples to mixer rate, e.g. 48 kHz; applies volume/effects)
+      -> Audio HAL -> Linux ALSA USB Audio Driver -> USB DAC (48 kHz)
+```
+
+AudioFlinger lets music, notification chimes, keyboard clicks, and navigation prompts play concurrently. Because digital audio streams can only be summed sample-by-sample when they share a clock, AudioFlinger locks the mixer output to the HAL's primary rate (commonly **48 kHz**) and software-resamples any incoming stream that does not match. That avoids constantly re-clocking the hardware and interrupting other apps whenever a track changes.
+
+## The 147:160 ratio
+
+Upsampling 44.1 kHz to 88.2 kHz is an exact `1:2` integer ratio, so every original sample sits cleanly on the output grid. Converting **44.1 kHz to 48 kHz** reduces to an awkward fraction:
+
+```text
+44100 / 48000 = 147 / 160
+```
+
+Because `147` and `160` are coprime, output timestamps only line up with an original input sample once every 147 input samples (about every 3.33 ms). For the other 159 out of 160 output ticks, the resampler synthesizes new amplitude values between original samples using a polyphase windowed-sinc filter.
+
+Output index `n` reads from input position `n × 147 / 160`:
+
+| Output tick | Position in input samples | What happens |
+| --- | --- | --- |
+| 0 | 0.000 | exact sample |
+| 1 | 0.919 | interpolated between samples 0 and 1 |
+| 2 | 1.838 | interpolated between samples 1 and 2 |
+| … | … | … |
+| 159 | 146.081 | interpolated |
+| 160 | 147.000 | next exact sample |
+
+<CymaticResampler />
+
+A good sinc resampler sounds transparent for casual music playback, yet it still breaks two strict cases:
+
+1. **Bit-perfection**: The PCM words sent over USB no longer match the decoded FLAC or ALAC file identically.
+2. **Non-PCM payloads**: Formats packed inside a PCM wrapper (like **DoP** for 1-bit DSD) depend on exact bit patterns, so any interpolation or gain scaling corrupts the payload immediately.
+
+## Bypassing the stack via JNI
+
+In direct USB mode, **Cymatic** bypasses `AudioTrack`, AudioFlinger, and the Android Audio HAL and communicates with the DAC through Linux `usbdevfs`:
+
+```text
+FLAC / ALAC / DSD file
+  -> Kotlin Media3 pipeline and UsbAudioSink
+    -> JNI decoders in C++ (FLAC, ALAC, DSD)
+      -> bounded ring buffer (std::mutex + std::condition_variable)
+        -> native USB worker: isochronous URBs via usbdevfs
+          -> UAC endpoint on the DAC
+```
+
+On the Kotlin side, Android's `UsbManager` enumerates the attached DAC, requests user permission, opens a `UsbDeviceConnection`, and passes the raw integer `fileDescriptor` across JNI to C++. Control transfers inspect the USB configuration descriptors, locate AudioStreaming alternate interfaces, check supported formats and sample rates, and issue a `SET_CUR` request to lock the DAC clock to the track's native rate.
+
+UAC1 and UAC2 expose clocking controls differently, so the probe handles both generations:
+
+| Step | UAC1 | UAC2 |
+| --- | --- | --- |
+| Rate discovery | Type I format lists discrete rates or a range | Clock source `GET_RANGE` reports min/max/resolution |
+| Setting the rate | Endpoint `SET_CUR` sampling frequency, when present | Clock source `SET_CUR` |
+| Fallback cases | Fixed-rate endpoint with no frequency control | Unsupported clock source or format range |
+
+FLAC, ALAC, and DSD decoding run in C++ using direct buffers off the Java heap. Decoded frames enter a bounded ring buffer holding roughly half a second of audio at the active rate (`frequency * frameBytes / 2`).
+
+```cpp
+// Simplified ring buffer shared by decode and USB playback threads
+bool RingBuffer::write(const uint8_t* src, size_t bytes) {
+	std::lock_guard<std::mutex> lock(mutex_);
+	if (freeBytes() < bytes) return false;
+
+	copyIntoRing(src, bytes);
+	changed_.notify_all();
+	return true;
+}
+```
+
+On the output side, `UsbPcmStream.cpp` runs an elevated-priority worker managing **16 isochronous URBs** (`transferCount = 16`), each holding up to **64 packets** (`packetCount = 64`), submitted through `usbdevfs` ioctls (`USBDEVFS_URB_TYPE_ISO`). When the DAC provides an asynchronous feedback endpoint, a companion `UsbFeedback` loop reads the DAC's actual clock rate and adjusts packet frame counts dynamically so the phone's clock and the DAC's clock stay aligned.
+
+A `std::mutex` and `std::condition_variable` were easier to keep correct than a lock-free ring buffer while stabilizing URB submission, priming silence, and feedback timeouts. The tradeoff is that JNI enqueue acquires the same mutex, so a long decode stall can drain the half-second buffer and cause an underrun.
+
+## Why 99% volume breaks DSD
+
+DSD64 is a 1-bit delta-sigma format running at 2.8224 MHz. Most USB DACs accept it over standard 24-bit PCM pipes using **DoP (DSD over PCM)**.
+
+Each 24-bit word holds 16 bits of raw DSD audio in the lower two bytes and an alternating 8-bit marker in the top byte (`0x05` on even frames, `0xFA` on odd frames):
+
+```cpp
+// Packing 16 bits of raw DSD payload into a 24-bit DoP PCM frame
+uint32_t pack_dop_frame(uint16_t dsd_16bits, bool is_odd_frame) {
+	const uint32_t marker = is_odd_frame ? 0xFAu : 0x05u;
+	return (marker << 16) | static_cast<uint32_t>(dsd_16bits);
+}
+```
+
+Cymatic packs each channel into 3- or 4-byte containers starting at `dopMarker = 0x05`, flips it with `^= 0xFF` each frame, and pads priming silence with `0x69` so the DAC can lock quietly. After 32 consecutive frames carrying that alternating `0x05` / `0xFA` header, the DAC switches into DSD mode, strips the top byte, and feeds the lower 16 bits straight to its 1-bit modulator.
+
+Dropping a software volume slider by 1% (multiplying by `0.99`) breaks that encoding because PCM samples are **signed 24-bit two's complement** integers. Taking two frames whose payload bytes are `0xFFFF` and truncating after `× 0.99`:
+
+| Frame | Normal 24-bit word | Signed decimal | After ×0.99 (truncated) |
+| --- | --- | --- | --- |
+| Even | `0x05FFFF` | `+393,215` | `0x05F0A2` (`+389,282`) |
+| Odd | `0xFAFFFF` | `−327,681` | `0xFB0CCC` (`−324,404`) |
+
+Even on the even frame where `0x05` survives, the lower 16 bits of DSD audio are altered. On the odd frame, `0xFA` flips to `0xFB`, breaking the 32-frame alternating sequence and dropping the DAC out of DSD lock into static noise.
+
+<CymaticDopFrame />
+
+## What software can verify
+
+Direct USB only engages when the DAC exposes a compatible format and clock control for the track; unsupported devices or formats fall back automatically to standard Android playback.
+
+Cymatic's diagnostics screen reports whether direct USB is active, the negotiated sample rate and format, and whether software gain and EQ are bypassed. It also leaves a `digitalEqualityVerified` flag set to `false`, since software can verify the USB descriptors it picked and the bytes it queued to `usbdevfs`, while having no visibility into the DAC's analog output stage.
+
+Because software DSP breaks DoP lock, direct USB bypasses software volume scaling and software EQ entirely and sends volume changes to the DAC's hardware control. On supported DACs, Cymatic also programs hardware parametric EQ over USB HID (using biquad coefficients or filter parameters over a HID endpoint or `SET_REPORT`), keeping the PCM/DoP audio stream untouched.

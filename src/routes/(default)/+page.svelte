@@ -22,9 +22,17 @@
 	I work with a range of technologies, including SvelteKit, TypeScript, Python, and Laravel.
 	I also deploy and run production workloads using Docker and Linux.
 </p>
-<a href="/projects" class="text-rust group inline-flex w-fit items-center gap-2 font-medium">
-	<span class="underline underline-offset-4">View projects</span>
-	<span aria-hidden="true" class="group-hover:translate-x-1 motion-safe:transition-transform"
-		>→</span
-	>
-</a>
+<div class="flex flex-wrap items-center gap-6">
+	<a href="/projects" class="text-rust group inline-flex w-fit items-center gap-2 font-medium">
+		<span class="underline underline-offset-4">View projects</span>
+		<span aria-hidden="true" class="group-hover:translate-x-1 motion-safe:transition-transform"
+			>→</span
+		>
+	</a>
+	<a href="/notes" class="text-teal group inline-flex w-fit items-center gap-2 font-medium">
+		<span class="underline underline-offset-4">Read notes</span>
+		<span aria-hidden="true" class="group-hover:translate-x-1 motion-safe:transition-transform"
+			>→</span
+		>
+	</a>
+</div>

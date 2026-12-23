@@ -32,7 +32,7 @@
 <div class="@container w-full">
 	<main
 		in:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}
-		class="font-term_sans mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center gap-6 p-8 tracking-tighter select-text [word-spacing:-0.2em] max-md:pb-20"
+		class="font-term_sans mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center gap-6 p-4 tracking-tighter select-text [word-spacing:-0.2em] max-md:pb-20"
 	>
 		{@render children()}
 		<div aria-hidden="true" class="mt-2 flex h-1.5 w-full">

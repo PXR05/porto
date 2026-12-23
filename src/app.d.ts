@@ -1,13 +1,12 @@
-// See https://kit.svelte.dev/docs/types#app
-// for information about these interfaces
 declare global {
-	namespace App {
-		// interface Error {}
-		// interface Locals {}
-		// interface PageData {}
-		// interface PageState {}
-		// interface Platform {}
-	}
+	namespace App {}
+}
+
+declare module '*.svx' {
+	import type { Component } from 'svelte';
+	export const metadata: Record<string, unknown> | undefined;
+	const component: Component;
+	export default component;
 }
 
 export {};

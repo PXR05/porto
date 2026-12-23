@@ -1,0 +1,206 @@
+---
+title: Why December Payroll Gets Weird
+subtitle: TER cliff brackets, THR refund spikes, December Pasal 17 reconciliation, and gross-up loops.
+summary: How Indonesia's PP 58/2023 two-phase income tax works in code, and why December payslips can turn into refunds.
+projectId: panopticon
+tags:
+  - Payroll
+  - PPh 21 TER
+  - TypeScript
+order: 1
+---
+
+<script lang="ts">
+	import PanopticonCliff from '#lib/components/notes/PanopticonCliff.svelte';
+	import PanopticonYearEnd from '#lib/components/notes/PanopticonYearEnd.svelte';
+</script>
+
+Running Indonesian payroll through December under PP 58/2023 can produce payslips that look broken at first glance. An employee who received a bonus earlier in the year may pay a large amount of income tax that month and then see a negative tax line in December, meaning money gets refunded.
+
+This happens because PPh 21 uses two different calculation models across the same year. From January through November, withholding comes from a flat monthly lookup table called TER (*Tarif Efektif Rata-Rata*). In December, that table is discarded, the full year is recalculated with progressive Pasal 17 brackets, and whatever was already withheld earlier is subtracted from the annual total.
+
+Building that flow into **Panopticon** meant handling the practical edge cases around that mid-year switch, including BPJS taxability rules, cutoff proration, bracket cliffs, December refunds, and gross-up loops for net contracts.
+
+## PP 58/2023
+
+Under the older PER-16/PJ/2016 rules, every monthly payroll run required a full annual calculation: multiply monthly salary by 12, subtract *biaya jabatan* and employee BPJS pension/JHT contributions, deduct annual PTKP, apply Pasal 17 brackets, and divide by 12. Any month with overtime or a bonus required running that entire annualization twice (once with the extra income and once without it) to isolate the incremental tax.
+
+PP 58/2023 replaces that routine for eleven months of the year with a simple lookup using two inputs:
+
+- The employee's **PTKP category**, which groups the eight tax statuses into **A** (`TK/0`, `TK/1`, `K/0`), **B** (`TK/2`, `TK/3`, `K/1`, `K/2`), and **C** (`K/3`).
+- Their **monthly gross income** (`grandIncomePreTax`), evaluated on its own for that month.
+
+## Taxable gross & BPJS
+
+Getting `grandIncomePreTax` right before calling the TER table is where most implementation bugs show up, mainly around payroll cutoffs and BPJS taxability.
+
+Payroll periods rarely align with calendar months, and a common setup uses a cutoff on the 22nd (so the March run covers February 23 through March 22). When someone joins mid-period, leaves mid-period, or has unpaid absences, Panopticon scales base salary and fixed allowances using one of three configured proration modes (`30_days`, `working_days`, or `calendar_days`). Prorated allowances, adjustments, bonuses, overtime (`lembur`), incentives, and THR are added afterward so they are not scaled a second time.
+
+BPJS components also follow different tax rules depending on who pays them and which program they belong to:
+
+- **Company-paid Kesehatan (4%), JKK, and JKM** count as taxable income every month, so they are included in `grandIncomePreTax` (with Kesehatan capped at the configured `healthMaxWage`).
+- **Company-paid JHT (3.7%) and JP (2%)** are excluded from taxable income and stored separately as `tenagaKerjaNonPPH` so they still appear on reports.
+- **Employee-paid JHT (2%) and JP (1%)** stay out of the Jan–Nov TER lookup and are only deducted in December during the annual Pasal 17 calculation.
+- **Employee-paid Kesehatan (1%)** is deducted from take-home pay and cannot be claimed as a tax deduction in December.
+
+Mixing up any of these four categories will cause the annual A1 form to drift away from Coretax validation.
+
+## The Rp 1 cliff
+
+With `grandIncomePreTax` ready, the monthly withholding calculation is a range scan over the category's sorted table:
+
+```ts
+type TerBracket = readonly [maxGross: number, rate: number];
+
+const TER_CATEGORY_A: TerBracket[] = [
+	[5_400_000, 0.0],
+	[5_650_000, 0.0025],
+	[5_950_000, 0.005],
+	// ...
+	[11_600_000, 0.035],
+	[12_500_000, 0.04],
+	[13_750_000, 0.05],
+	[15_100_000, 0.06],
+	[Infinity, 0.34]
+];
+
+export function computeMonthlyTerTax(gross: number, table: TerBracket[]): number {
+	const match = table.find(([cap]) => gross <= cap);
+	const rate = match ? match[1] : 0.34;
+	return Math.round(gross * rate);
+}
+```
+
+Because TER applies a flat percentage to the full monthly gross, crossing a row boundary changes the tax rate on every rupiah earned that month. In a marginal progressive system, going Rp 1 over a threshold would only tax that extra rupiah at the higher rate; under TER, it reprices the entire salary for that period.
+
+At the Category A boundary of Rp 12.500.000 (ignoring employee BPJS so only PPh 21 moves):
+
+- At **Rp 12.500.000**, the rate is 4%, tax is Rp 500.000, and net pay after PPh 21 is **Rp 12.000.000**.
+- At **Rp 12.500.001**, the rate jumps to 5%. `12.500.001 × 0.05 = 625.000,05`, which rounds to Rp 625.000 and leaves **Rp 11.875.001**.
+
+To get back to Rp 12.000.000 after PPh 21 at 5%, gross pay needs to reach `12.000.000 / 0.95 = Rp 12.631.579`. That creates a Rp 131.578 gap above the boundary where a slightly higher gross salary results in lower monthly take-home pay.
+
+<PanopticonCliff />
+
+Every row boundary in the TER tables has a similar gap. Fixed salaries usually miss them, while small overtime payouts or incentives often push a payslip just past a cap.
+
+## December reconciliation
+
+Since TER only controls monthly withholding timing, the employee's actual annual tax is still decided by Pasal 17 in December:
+
+1. Sum all 12 months of taxable gross income (`annualGross`).
+2. Subtract *biaya jabatan*: `min(annualGross * 0.05, 500_000 * monthsWorked)`, capped at Rp 6.000.000 for a full year.
+3. Subtract employee-paid BPJS JHT (2%) and JP (1%) accumulated over the year.
+4. Subtract annual PTKP (Rp 54.000.000 for `TK/0`, plus Rp 4.500.000 if married and Rp 4.500.000 per dependent up to three).
+5. Floor taxable income (*PKP*) down to the nearest Rp 1.000.
+6. Apply the progressive Pasal 17 brackets: 5% on the first 60M, 15% on the next 190M, 25% on the next 250M, 30% on the next 4.5B, and 35% above 5B.
+
+For mid-year joiners, `monthsWorked` equals `janNovSalaries.length + 1` (capped at 12), which lowers the *biaya jabatan* cap to `500_000 * monthsWorked` and leaves a higher PKP than a full-year employee with the same total gross.
+
+```ts
+const PASAL_17_TIERS = [
+	[60_000_000, 0.05],
+	[190_000_000, 0.15],
+	[250_000_000, 0.25],
+	[4_500_000_000, 0.3],
+	[Infinity, 0.35]
+] as const;
+
+export function computePasal17(
+	annualGross: number,
+	ptkp: number,
+	annualBpjsEmployee: number,
+	monthsWorked = 12
+): number {
+	const biayaJabatan = Math.min(annualGross * 0.05, 500_000 * monthsWorked);
+	const rawPkp = Math.max(0, annualGross - biayaJabatan - annualBpjsEmployee - ptkp);
+	const pkp = Math.floor(rawPkp / 1000) * 1000;
+
+	let remaining = pkp;
+	let tax = 0;
+	for (const [width, rate] of PASAL_17_TIERS) {
+		if (remaining <= 0) break;
+		const slice = Math.min(remaining, width);
+		tax += slice * rate;
+		remaining -= slice;
+	}
+	return Math.round(tax);
+}
+
+// December withholding reconciles the whole year:
+const decemberTax = annualPasal17Tax - janToNovTerWithheld;
+```
+
+In Panopticon's database layer, only payroll runs marked `approved`, `paid`, or `locked` feed into `janToNovTerWithheld`. Draft runs stay excluded so previewing changes never alters the historical withholding sum.
+
+This reconciliation is also why **THR** (the annual religious holiday bonus) leads to December refunds. A full 1× THR doubles taxable gross in a single month, pushing a Category A employee earning Rp 16M from the 7% row up to 13% on Rp 32M for that one payslip. When December checks the full year under Pasal 17, total Jan–Nov withholding can end up higher than the annual liability, making `decemberTax` negative.
+
+<PanopticonYearEnd />
+
+## A worked refund
+
+For a `TK/0` employee earning Rp 16.000.000 per month with a full 1× THR in July (simplifying employee JHT+JP to 3% of gross), Jan–Nov withholding adds up like this:
+
+| Period | Taxable gross | TER rate | PPh 21 withheld |
+| --- | --- | --- | --- |
+| Jan–Jun and Aug–Nov (10 months) | Rp 16.000.000/month | 7% | Rp 1.120.000/month |
+| July (THR month) | Rp 32.000.000 | 13% | Rp 4.160.000 |
+| Jan–Nov total | Rp 192.000.000 | | Rp 15.360.000 |
+
+December then replaces those monthly estimates with the annual Pasal 17 result:
+
+| Annual item | Amount |
+| --- | --- |
+| Annual taxable gross (including December) | Rp 208.000.000 |
+| *Biaya jabatan* | Rp 6.000.000 |
+| Employee JHT + JP (3%) | Rp 6.240.000 |
+| PTKP (`TK/0`) | Rp 54.000.000 |
+| Rounded PKP | Rp 141.760.000 |
+| Annual Pasal 17 tax | Rp 15.264.000 |
+| Already withheld Jan–Nov | Rp 15.360.000 |
+| **December PPh 21** | **−Rp 96.000 refund** |
+
+Leaving the chart above on its default settings (`TK/0`, Rp 16M, THR in July) produces the same −Rp 96.000 bar in December. Moving THR to another month between January and November leaves the refund unchanged, since each monthly TER lookup is independent and Pasal 17 only sums the full year.
+
+## Gross-up across cliffs
+
+Under a **net** (gross-up) contract, the company guarantees a fixed take-home pay and covers the income tax itself through a *tunjangan pajak* (tax allowance). Because that allowance counts as taxable income too, gross and tax depend on each other:
+
+```text
+gross = baseNet + taxAllowance
+taxAllowance = gross * terRate(gross)
+```
+
+With a constant tax rate, this would simplify to `taxAllowance = baseNet * rate / (1 - rate)`. Under TER, adding the allowance increases `gross` and can move it into a higher bracket, which invalidates the rate used in the first calculation.
+
+Panopticon resolves this with a bounded fixed-point loop. For Jan–Nov, it looks up the rate for `net`, computes `taxAllowance`, checks which bracket `net + taxAllowance` lands in, and repeats until the rate stops changing or `table.length` passes finish. (The production engine stores rates as percentages like `4`, so its denominator is `100 - rate`; the decimal example below uses `1 - rate`.)
+
+```ts
+export function solveTerGrossUp(net: number, table: TerBracket[]) {
+	const lookup = (g: number) => table.find(([cap]) => g <= cap)?.[1] ?? 0.34;
+	let rate = lookup(net);
+
+	for (let iter = 0; iter < table.length; iter++) {
+		const taxAllowance = net * (rate / (1 - rate));
+		const nextRate = lookup(net + taxAllowance);
+		if (nextRate === rate) break;
+		rate = nextRate;
+	}
+
+	const taxAllowance = net * (rate / (1 - rate));
+	return { gross: net + taxAllowance, taxAllowance };
+}
+```
+
+A net target of Rp 10.000.000 in Category A converges in two passes:
+
+| Pass | Rate | Allowance | Gross |
+| --- | --- | --- | --- |
+| 1 | 2% | Rp 204.082 | Rp 10.204.082 |
+| 2 | 2.25% | Rp 230.179 | Rp 10.230.179 |
+
+The first pass crosses Rp 10.050.000 into the 2.25% row, and the second pass stays in that same row, so the loop exits.
+
+December annualization uses a similar loop on the annual tax allowance. Because `decTaxAllowance` increases `annualGross`, which affects `biayaJabatan` (up to the Rp 6M cap), `pkp`, and `annualTax`, Panopticon iterates up to 50 times with the allowance clamped at zero (`Math.max(0, breakdown.decemberTax)`) until consecutive passes differ by less than Rp 0.5.
+
+When a monthly net target falls inside one of the Rp 131.5k cliff gaps, the loop can alternate between two adjacent rows. Capping iterations at `table.length` guarantees the calculation terminates with a deterministic value, though inside a gap that result is an approximation. Each finalized breakdown is saved to PostgreSQL and reused directly by payslip PDFs and A1/Coretax XML exports so the historical figures remain auditable.

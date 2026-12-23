@@ -1,7 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	let { text }: { text: string } = $props();
-	const nameChars = $derived([...text]);
+
+	const words = $derived.by(() => {
+		let idx = 0;
+		return text.split(' ').map((word) =>
+			[...word].map((char) => ({
+				char,
+				index: idx++
+			}))
+		);
+	});
+
 	let levels = $state<number[]>([]);
 	let nameEl = $state<HTMLHeadingElement>(null!);
 
@@ -36,10 +46,11 @@
 	});
 </script>
 
-<h1 aria-label={text} bind:this={nameEl} class="font-t_styled text-5xl wrap-anywhere">
-	{#each nameChars as char, i}
-		<span data-char style:white-space="pre" style:font-feature-settings={`'ss0${levels[i] ?? 1}'`}
-			>{char}</span
-		>
-	{/each}
+<h1 aria-label={text} bind:this={nameEl} class="font-t_styled text-5xl leading-[1.15]">
+	{#each words as word, wi}{#if wi > 0}{' '}{/if}<span class="inline-block whitespace-nowrap"
+			>{#each word as { char, index }}<span
+					data-char
+					style:font-feature-settings={`'ss0${levels[index] ?? 1}'`}>{char}</span
+				>{/each}</span
+		>{/each}
 </h1>

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&family=Geist:wght@100..900&family=Lora:ital,wght@0,400..700;1,400..700&&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&family=Fira+Code:wght@300..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&family=Geist:wght@100..900&family=Lora:ital,wght@0,400..700;1,400..700&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&family=Fira+Code:wght@300..700&family=Space+Grotesk:wght@300..700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
@@ -41,6 +41,7 @@ body {
 	--txt_mono: 'Fira Code', monospace;
 	--term_sans: 'JetBrains Mono', monospace;
 	--term_mono: 'Departure Mono', monospace;
+	--prop_mono: 'Space Grotesk', sans-serif;
 	--t_styled: 'Alpha Lyrae', monospace;
 	--sans: 'Geist', sans-serif;
 	--serif: 'Lora', serif;
@@ -206,6 +207,7 @@ body {
 	--font-txt_mono: var(--txt_mono);
 	--font-term_sans: var(--term_sans);
 	--font-term_mono: var(--term_mono);
+	--font-prop_mono: var(--prop_mono);
 	--font-t_styled: var(--t_styled);
 	--font-sans: var(--sans);
 	--font-serif: var(--serif);

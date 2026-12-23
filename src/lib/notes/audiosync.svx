@@ -1,0 +1,117 @@
+---
+title: Safe Incremental Sync to USB Storage
+subtitle: Volume-ID matching, manifest diffing, FFmpeg transcodes, and temp-file renames that survive yanked cables.
+summary: How AudioSync copies music libraries onto flaky FAT32/exFAT SD cards in Go without leaving half-written tracks behind.
+projectId: audiosync
+tags:
+  - Go
+  - FFmpeg
+  - Systems
+order: 5
+---
+
+<script lang="ts">
+	import AudioSyncPipeline from '#lib/components/notes/AudioSyncPipeline.svelte';
+</script>
+
+Keeping a music library synced to a pocket digital audio player runs into a handful of annoying removable-storage quirks. Sources may live across local folders, SMB shares, Subsonic/Navidrome, Jellyfin, and AudioStream, while the target is usually a slow FAT32 or exFAT SD card over USB mass storage that mounts at different drive letters, stores coarse timestamps, and sometimes gets unplugged mid-transfer.
+
+**AudioSync** (pure Go, with a MyGo desktop UI and matching CLI) models USB syncing around volume-ID matching, a per-device manifest, and atomic same-directory temp-file renames.
+
+## Volume IDs & FAT32 quirks
+
+Matching a player by mount path (`E:\`, `/Volumes/DAP`, `/media/user/SD`) breaks as soon as another removable drive claims that path first. AudioSync identifies registered devices by persistent volume identifier instead, using the volume serial number on Windows or a marker ID written to the drive on other platforms. Background auto-sync triggers only when a registered volume attaches.
+
+Removable filesystems also introduce a few diffing pitfalls:
+
+- **2-second timestamp granularity**: FAT32 and exFAT store modification times coarsely. Comparing exact `mtime` values against NTFS, APFS, or ext4 triggers unnecessary re-transfers, so AudioSync uses a fixed ±2-second tolerance alongside manifest metadata.
+- **Illegal filename characters**: Characters allowed on Linux or macOS (`:`, `?`, `*`, `"`, `<`, `>`, `|`) fail on FAT32/exFAT. Target paths are sanitized deterministically before computing the diff so source and destination keys match across operating systems.
+- **Hidden temp files**: In-flight files carry a dot-prefixed `.syncpixel` marker in their name. The diff only treats final filenames as committed tracks, so interrupted transfers are never mistaken for finished songs.
+
+Tools like `rsync` already handle same-directory temp files and atomic replaces well. AudioSync exists for the steps before that copy: unifying remote catalogs, sanitizing paths for removable cards, applying artist/album/playlist filters and folder layouts, and transcoding tracks on the fly before they reach the card.
+
+## The device manifest
+
+Each registered device keeps its own JSON manifest beside the app config (`manifests/<deviceId>.json`). Every entry records:
+
+- `sourceFileId`: the source catalog's stable ID for that track.
+- `size` and `sourceSize`: output size on the SD card (which differs when transcoding) and original source size.
+- `modTimeUnix` and `checksum`: used for skip checks.
+- `convertSpec`: the exact encoding settings used, such as `opus:192` or `mp3:320`.
+
+Saving the manifest uses the same temp-file, `Sync()`, and `atomicReplace` sequence as audio files, so a crash mid-save cannot leave a truncated JSON index.
+
+On the next sync, `ShouldSkip` checks metadata in a strict order: if conversion is enabled, both `convertSpec` and `sourceFileId` must match, output size must match what is on disk, `sourceSize` must still match, and either `checksum` (when present) or `modTimeUnix` within ±2 seconds decides whether to skip. If a track moved or was renamed on the source side (same `sourceFileId`, new destination path), AudioSync stages an in-place rename through a temp file instead of copying or re-encoding it. Any mapping can also be previewed first as Add, Update, Delete, and Skip counts.
+
+Two sync modes share the same diff:
+
+- **Keep-all (`additive`)**: Skips verified tracks and never deletes files from the card.
+- **Mirror (`mirror`)**: Deletes manifest-tracked files no longer in the sync set *before* new transfers start, freeing space on a nearly full SD card first. Files owned by other mappings or placed on the card manually stay untouched.
+
+## FFmpeg & same-dir renames
+
+When conversion is enabled, AudioSync supports **Opus, MP3, AAC (`.m4a`), OGG, FLAC, and WAV**. Local files pass straight into FFmpeg, while remote tracks stream into a temporary staging file first so FFmpeg has a seekable local input.
+
+Direct byte copies in `atomic.go` use a `.syncpixel.tmp` suffix, since copying raw bytes ignores filenames. FFmpeg infers its output muxer from the file extension and refuses to guess format from `foo.syncpixel.tmp`, so `AtomicConvertFile` keeps the real extension at the end:
+
+```go
+func transcodeAtomic(ctx context.Context, ffmpegPath, srcPath, dstPath string, codecArgs []string) error {
+	dir := filepath.Dir(dstPath)
+	ext := filepath.Ext(dstPath) // e.g. ".opus" (FFmpeg infers the muxer from this)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(dir, ".conv.*.syncpixel"+ext)
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	_ = tmp.Close()
+
+	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", srcPath}, codecArgs...)
+	args = append(args, tmpPath)
+
+	cmd := exec.CommandContext(ctx, ffmpegPath, args...)
+	if err := cmd.Run(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("ffmpeg failed for %s: %w", filepath.Base(dstPath), err)
+	}
+
+	// Flush buffers to the SD card before flipping the directory entry
+	if f, err := os.OpenFile(tmpPath, os.O_RDONLY, 0); err == nil {
+		_ = f.Sync()
+		_ = f.Close()
+	}
+
+	// Atomic within the same directory (os.Rename on Unix, MoveFileEx on Windows)
+	return atomicReplace(tmpPath, dstPath)
+}
+```
+
+Creating the temp file in the *same directory* as `dstPath` keeps the rename atomic. Moving a file across mount points or volumes degrades into a copy-and-delete, while renaming inside one directory swaps a single directory entry (`os.Rename` on Unix, `MoveFileEx` on Windows). For MP3 targets, AudioSync also tries to preserve embedded cover art (`-map 0:v:0? -c:v copy`) and automatically retries without the video stream if an unusual source image causes FFmpeg to fail.
+
+## Surviving a yanked cable
+
+A naive copier writes straight to `02 - Feather.opus`. If the USB cable gets pulled at 48%, a truncated file remains on disk under its final name, so future syncs see it exists and skip it permanently while the player hits an unexpected EOF halfway through playback.
+
+With temp file, `Sync()`, and `atomicReplace`, disconnecting at any percentage leaves only `.conv.a7f2.syncpixel.opus` on disk. The player ignores hidden dotfiles, and AudioSync deletes any leftovers on the next attach before running the diff:
+
+<AudioSyncPipeline />
+
+```go
+func sweepOrphanTemps(root string) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		name := d.Name()
+		if strings.HasSuffix(name, ".syncpixel.tmp") || strings.Contains(name, ".syncpixel.") {
+			_ = os.Remove(path)
+		}
+		return nil
+	})
+}
+```
+
+Transfers run across a bounded worker pool (four concurrent jobs by default) so one slow FFmpeg encode does not block the rest of the queue. A `pathLocker` serializes writes per destination path so overlapping mappings cannot race on the same file. The desktop app streams live progress and tray notifications as tracks commit, the CLI exposes the same device, mapping, and sync operations for scripts, and reattaching an interrupted card resumes from the last committed manifest state.

@@ -1,0 +1,118 @@
+---
+title: 50,000 Tracks Without Freezing the Tab
+subtitle: Fixed-height windowing, compositor overscan, and what happens when a filtered list shrinks underneath you.
+summary: How Cadence keeps huge playlists scrollable in Svelte 5 by decoupling scroll height from mounted DOM nodes.
+projectId: cadence
+tags:
+  - Virtualization
+  - DOM
+  - Svelte 5
+order: 2
+---
+
+<script lang="ts">
+	import CadenceWindow from '#lib/components/notes/CadenceWindow.svelte';
+</script>
+
+Holding 50,000 track objects in a JavaScript array is cheap, and iterating over them only takes a few milliseconds. Mounting all 50,000 rows into the DOM at once is where a playlist view boggs down, stalls scrolling, and pushes mobile browsers toward evicting the tab for memory use.
+
+**Cadence** avoids that in large playlists, queue drawers, and add-track pickers by decoupling scroll height from the number of live DOM nodes. The interactive demo below implements the slicing math directly over 50,000 synthetic rows so you can inspect slot recycling, while the actual app wraps `@tanstack/svelte-virtual` in a reusable `VirtualScroll` component.
+
+| | Demo widget | Cadence app |
+| --- | --- | --- |
+| Dataset | 50,000 synthetic rows | library fetched in pages of 100 |
+| Row height | 34px | 72–74px plus a 4px gap |
+| Overscan | 3 (toggleable to 0) | 10 by default |
+| Virtualizer | hand-rolled slice | `@tanstack/svelte-virtual` wrapper |
+| Row key | row index | track ID |
+
+## Why mounting everything stalls
+
+Once a track row includes album art, title, artist names, an optional offline badge, and a context menu button, a single row easily contains 6 to 10 DOM elements. Across 50,000 tracks, that adds up to a few hundred thousand live nodes.
+
+Cadence also has a storage-level reason to keep off-screen rows unmounted. Each `TrackItem` runs an async IndexedDB lookup on mount to check whether the song is cached offline, which is tiny for the twenty rows near the viewport and very slow when fired 50,000 times on page load.
+
+Even after mount, extra DOM nodes keep adding overhead whenever the page updates:
+
+- **Style recalculation**: Toggling a sidebar, switching theme tokens, or highlighting the active track forces selector matching across more of the tree.
+- **Layout & geometry**: Resizing the window or collapsing a panel invalidates bounding boxes for thousands of off-screen rows.
+- **Memory footprint**: Every node carries C++ backing structures in Blink or WebKit alongside JavaScript wrappers, event listeners, and layout objects, increasing the chance of tab reloads on mobile Safari and Chrome for Android.
+
+## Windowing the DOM
+
+Since a screen only fits roughly 6 to 25 rows at once, fixed-height virtualization keeps the mounted node count proportional to viewport height (`O(viewportHeight / rowHeight)`) while the scrollbar still reflects the full dataset length.
+
+Three pieces handle that:
+
+1. **A synthetic spacer** sized to `totalTracks * rowHeight`. At `34px` per row across 50,000 tracks, the demo creates a `1,700,000px` scroll track so native scrollbar proportions and momentum feel normal.
+2. **A visible index window** computed directly from `scrollTop` with integer division.
+3. **Absolute positioning** for only `[startIndex, endIndex]`, placing each mounted row at its vertical offset with `translate3d`.
+
+In Svelte 5 runes, the core slice calculation is short:
+
+```ts
+const ROW_HEIGHT = 34;
+const OVERSCAN = 3;
+
+let scrollTop = $state(0);
+let viewportHeight = $state(204);
+let tracks = $state<Track[]>([]);
+
+const firstVisible = $derived(Math.floor(scrollTop / ROW_HEIGHT));
+const visibleCount = $derived(Math.ceil(viewportHeight / ROW_HEIGHT));
+
+const startIndex = $derived(Math.max(0, firstVisible - OVERSCAN));
+const endIndex = $derived(
+	Math.min(tracks.length - 1, firstVisible + visibleCount + OVERSCAN - 1)
+);
+
+const visibleSlice = $derived(tracks.slice(startIndex, endIndex + 1));
+```
+
+Keying an `#each` block by physical slot index (`i % poolSize`) lets the browser reuse the same DOM elements in place and swap their text while scrolling, which works well for pure read-only tables.
+
+Cadence wraps `@tanstack/svelte-virtual` inside `VirtualScroll.svelte` and keys rows by **track ID** instead. That keeps row-local state (loaded cover art, offline badges, open menus) attached to the right song when a user drags to reorder a playlist or inserts into the queue. It also handles a handful of layout details out of the box:
+
+- Optional `firstItemHeight` overrides for lists with a taller header row.
+- Explicit `itemGap` math so spacing between rows stays consistent without adding extra height after the last item.
+- A pre-measurement fallback slice so rows render immediately before `containerRef` finishes its first layout pass.
+- Pointer-based drag-reordering with edge auto-scrolling inside the top and bottom 60px of the viewport.
+
+<CadenceWindow />
+
+## Compositor overscan
+
+Modern browsers scroll asynchronously on a dedicated **compositor thread** so touch flings and trackpad inertia stay smooth at 60–120 Hz even while the main JavaScript thread is busy.
+
+When `overscan` is zero, that separation produces brief blank flashes during fast scrolls:
+
+1. The user flings the list upward quickly.
+2. On frame `N`, the GPU immediately shifts the scroll layer and sends a `scroll` event to the main thread.
+3. Because only the exact rows from frame `N - 1` were mounted, the newly exposed edge stays blank until JavaScript handles the event, updates `$state`, and commits new DOM nodes on frame `N + 1` or `N + 2`.
+
+Keeping a small buffer of extra rows mounted above and below the viewport gives the compositor already-painted pixels to scroll into. In the demo, an overscan of `3` grows the mounted slice from 6 to 12 rows while staying tiny compared to 50,000. In production, Cadence defaults to `overscan = 10` to cover fast mobile flicks cleanly.
+
+## Production edge cases
+
+Once the windowing math works, most bugs come from how the virtualizer interacts with surrounding state:
+
+- **Dataset shrinkage and empty voids**: If a user scrolls to track `#18,400` (`scrollTop = 625,566px` in the demo) and filters down to 15 tracks, the spacer collapses to `510px`. Some browsers clamp `scrollTop` immediately while others leave `startIndex` past the end of the array for a frame, briefly showing an empty area. Cadence resets scroll back to top whenever a playlist's items change, which you can trigger above with **Filter → 15**.
+- **Jumping to the current track**: Uniform row heights make jumping `O(1)` arithmetic. Cadence's `scrollToIndex` calculates the offset directly and subtracts `100px` so the target track lands with a little context above it:
+
+```ts
+function scrollToTrack(index: number, container: HTMLElement) {
+	container.scrollTo({
+		top: Math.max(0, index * ROW_HEIGHT - 100),
+		behavior: 'smooth'
+	});
+}
+```
+
+- **CSS element height ceilings**: Layout engines store CSS coordinates in fixed-point integers, capping maximum element heights around `16.7M px` to `33.5M px`. At 34px rows, 50,000 tracks only reach `1.7M px`. At Cadence's ~76–78px effective row height (row plus 4px gap), the 16.7M ceiling starts around 215,000–220,000 tracks, where a virtual-to-CSS scale factor would become necessary.
+- **`content-visibility: auto` limits**: It skips layout and paint for off-screen elements and works well for a couple thousand simple rows, yet every DOM node still lives in memory, runs its mount lifecycle, and participates in tree updates. With large playlists that do async lookups per row, true DOM windowing stays necessary.
+
+## When not to virtualize
+
+Cadence skips `VirtualScroll` in places where lists are already bounded. The main library view loads in pages of 100, and search is backend-first with 10 results rendered in a plain `{#each}` block. Because virtualization adds fixed-height constraints and scroll-container indirection, it is reserved for unbounded views like playlists, queues, and track pickers.
+
+To verify how a virtualized list behaves in practice, open Chromium DevTools, record a Performance trace while flinging a long playlist, and watch the Elements panel to confirm DOM node count stays flat as the list grows. With Dexie.js handling local metadata and offline caching (including a linear scan over cached tracks for offline search), keeping the DOM bounded to the viewport keeps browsing responsive regardless of collection size.

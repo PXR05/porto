@@ -1,0 +1,148 @@
+---
+title: Running a Manga Reader on Free-Tier Egress
+subtitle: IndexedDB for structured records, Cache Storage for page images, cursor delta sync, and queued offline writes.
+summary: How Yorishiro stays within Supabase free-tier bandwidth by splitting browser storage and syncing only timestamp deltas.
+projectId: yorishiro
+tags:
+  - IndexedDB
+  - Service Worker
+  - Supabase
+order: 4
+---
+
+<script lang="ts">
+	import YorishiroCacheSim from '#lib/components/notes/YorishiroCacheSim.svelte';
+</script>
+
+Running a multi-source manga reader on Supabase's free tier makes **egress** the first scaling constraint you hit. Reading traffic repeats itself constantly as people reload the catalog, step back a chapter to check earlier panels, reopen half-read chapters on spotty mobile data, and search the same titles over and over.
+
+If every tap hits Supabase directly, even a small group of regular readers burns through the monthly bandwidth quota quickly. **Yorishiro** avoids repeat remote fetches by splitting browser storage into two layers, syncing catalog updates with small timestamp deltas, and queueing offline writes until connectivity returns.
+
+## IndexedDB vs. Cache Storage
+
+Browsers provide two persistent storage engines with very different strengths: **IndexedDB** and the **Cache API** (accessible from both the page and a Service Worker).
+
+Storing every page image inside IndexedDB as a base64 string adds avoidable overhead. Base64 expands binary size by roughly 33%, every read has to cross the transaction boundary and deserialize before creating a `Blob` or object URL, and large image payloads crowd the same database backing metadata queries and search.
+
+Yorishiro separates structured records from binary HTTP responses:
+
+| Store | Holds | Why it lives there |
+| --- | --- | --- |
+| `manga`, `api`, `chaptersCache` | catalog/progress rows, cached API JSON, chapter lists | small indexed records that render the UI immediately |
+| `localChapters`, `images` | offline chapter records and downloaded page blobs | keeps explicit downloads available even offline |
+| `queuedRequests` | offline `POST` requests | replays progress updates once back online |
+| Cache API buckets | HTTP `Response` objects for assets, API calls, images | raw bytes served without JS deserialization |
+
+Here is the Dexie.js schema at version 8:
+
+```ts
+export const db = new Dexie('yorishiro') as Dexie & {
+	manga: EntityTable<Manga, 'id'>;
+	images: EntityTable<ImageCache, 'url'>;
+	api: EntityTable<ApiCache, 'url'>;
+	localChapters: EntityTable<LocalChapter, 'id'>;
+	queuedRequests: EntityTable<QueuedRequest, 'id'>;
+	chaptersCache: EntityTable<ChapterListCache, 'key'>;
+};
+
+db.version(8).stores({
+	manga: 'id, manga_id, siteUrl, external, source, updated',
+	images: 'url, chapter, timestamp',
+	api: 'url, timestamp',
+	localChapters: 'id, label, manga_id',
+	queuedRequests: '++id, url, timestamp',
+	chaptersCache: 'key, mangaId, timestamp'
+});
+```
+
+Chapter lists stay cached separately under a composite `${mangaId}:${sourceId}` key for ten minutes (`CHAPTER_CACHE_TTL_MS`). Whenever a source link changes during sync, Yorishiro deletes the affected entries from `chaptersCache` so stale chapter rows from an old source are cleared automatically.
+
+Every Cache Storage bucket embeds SvelteKit's `$service-worker` `version` (`cache-${version}`, `manga-cache-${version}`, `image-cache-${version}`, `api-cache-${version}`). On activation, a new Service Worker deletes any bucket outside the current keep-list so deploys never mix old assets with new code.
+
+For page images, the Service Worker serves `/api/image/...` using **stale-while-revalidate**. A cached response returns immediately while a background fetch refreshes it. Once `image-cache-${version}` passes 500 entries, it evicts the oldest 20% in insertion order:
+
+```ts
+const IMAGE_CACHE = `image-cache-${version}`;
+const MAX_IMAGE_CACHE_SIZE = 500;
+
+async function imageStrategy(request: Request) {
+	const url = new URL(request.url);
+	const imageUrl = url.searchParams.get('url');
+	if (imageUrl) {
+		const blob = await getImageBlob(imageUrl);
+		if (blob) return new Response(blob);
+	}
+
+	const cache = await caches.open(IMAGE_CACHE);
+	const cached = await cache.match(request);
+
+	if (cached) {
+		fetch(request)
+			.then((res) => {
+				if (res.ok) return cache.put(request, res.clone());
+			})
+			.catch(() => {})
+			.finally(() => trimCache(IMAGE_CACHE, MAX_IMAGE_CACHE_SIZE));
+		return cached;
+	}
+
+	try {
+		const res = await fetch(request);
+		if (res.ok) {
+			await cache.put(request, res.clone());
+			await trimCache(IMAGE_CACHE, MAX_IMAGE_CACHE_SIZE);
+		}
+		return res;
+	} catch {
+		return new Response('Image not available offline', { status: 404 });
+	}
+}
+
+async function trimCache(name: string, max: number) {
+	const cache = await caches.open(name);
+	const keys = await cache.keys();
+	if (keys.length <= max) return;
+	for (const key of keys.slice(0, Math.floor(max * 0.2))) {
+		await cache.delete(key);
+	}
+}
+```
+
+Checking `url.searchParams.get('url')` against IndexedDB's `images` table first keeps explicit offline downloads working even after the 500-entry rolling Cache Storage bucket rotates past them. Regular browsing fills `image-cache-${version}`, downloaded chapters pin their raw `Blob`s in `images`, and offline requests missing from both stores return a clean `404` right away.
+
+<YorishiroCacheSim />
+
+## Cursor delta sync
+
+Caching works best when it avoids both indefinite staleness and full-catalog refetches. Yorishiro renders straight from Dexie.js first, then runs a background delta sync to pull only newer rows.
+
+The client reads the latest local `updated` timestamp for manga rows and the latest `lastRead` timestamp for progress rows, then requests `/api/manga?latest=...` and `/api/progress?latest=...`. When nothing has changed, both endpoints return tiny empty payloads. When rows have changed, the server pages internally by `(updated, id)` so rows sharing the exact same millisecond still get a stable order across page boundaries.
+
+```ts
+export async function syncManga() {
+	const latest = await getLatestUpdated(db.manga);
+	const res = await fetch(`/api/manga?latest=${encodeURIComponent(latest)}`);
+	const { mangaRows } = await res.json();
+	if (!mangaRows?.length) return 0;
+
+	await db.manga.bulkPut(mangaRows.map(mapMangaRow));
+	return mangaRows.length;
+}
+```
+
+Because Yorishiro supports multiple external sources per AniList entry, `syncManga` merges changed source rows with the cached `sources` array already stored locally before calling `bulkPut`. An update to one source therefore keeps the other sources attached to the same manga intact.
+
+| Action | Remote work |
+| --- | --- |
+| Reopen a cached chapter | none |
+| Refresh catalog with no updates | two tiny delta queries returning empty lists |
+| Open a brand-new chapter | page images only |
+| Download a chapter offline | API JSON and page images once |
+
+## Offline downloads & queued writes
+
+Explicit offline downloads run inside the Service Worker (`handleImageDownloadProcess`). It records the chapter in `localChapters`, caches the manga and image-list API JSON in Dexie's `api` table, and fetches page images in chunks of **5 concurrent requests** with a **10-second `AbortController` timeout** per image. Each completed image is written to both `image-cache-${version}` and IndexedDB's `images` table, and deleting a downloaded chapter later removes both the chapter record and its image blobs in a single read-write Dexie transaction.
+
+For writes while offline (such as saving reading progress), the Service Worker catches failing `POST` requests when `navigator.onLine` is false, saves the URL, headers, and body into `queuedRequests`, and replies with HTTP `202`. When connectivity returns (on Service Worker activation or a `check-queued-requests` message), it replays the queue with up to **3 retry attempts** per request and posts a `background-sync` message so the UI refreshes its delta cursors.
+
+Uncached `GET` requests fail fast (`404` for images, `503` JSON for API calls) without modifying IndexedDB state. The account panel shows current usage via `navigator.storage.estimate()` alongside manual clear buttons, while automatic cleanup only trims `image-cache-${version}` past 500 entries and drops old versioned buckets on deploy.
