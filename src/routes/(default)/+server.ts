@@ -80,7 +80,9 @@ function formatForTerminal(): string {
 
 	output += `PROJECTS\n`;
 	output += `${line}\n`;
-	const highlightedProjects = Object.values(projects).filter((project) => project.highlight);
+	const highlightedProjects = Object.values(projects).filter(
+		(project) => project.highlight && !project.archived
+	);
 	highlightedProjects.forEach((project, index) => {
 		if (index > 0) output += '\n';
 

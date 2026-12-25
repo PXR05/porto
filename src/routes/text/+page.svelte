@@ -21,9 +21,11 @@
 	);
 	let showProjectDetails = $state(page.url.searchParams.get('projects') === 'true');
 
-	const highlightedProjects = Object.values(projects).filter((project) => project.highlight);
+	const highlightedProjects = Object.values(projects).filter(
+		(project) => project.highlight && !project.archived
+	);
 	const detailedProjects = Object.values(projects).filter(
-		(project) => project.highlight || project.substantial
+		(project) => (project.highlight || project.substantial) && !project.archived
 	);
 	let visibleProjects = $derived(showProjectDetails ? detailedProjects : highlightedProjects);
 

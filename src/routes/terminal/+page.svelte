@@ -21,7 +21,9 @@
 		| { cmd: string; type: 'links'; content: LinkItem[] }
 		| { cmd: string; type: 'list'; content: string[] };
 
-	const projects = Object.entries(pr).map(([key, value]) => ({
+	const allProjects = Object.entries(pr).map(([key, value]) => ({
+		key,
+		archived: Boolean(value.archived),
 		link: key === 'others' ? value.link : `/terminal/projects/${key}`,
 		content: value.title,
 		hover:
@@ -41,6 +43,23 @@
 			'</p>' +
 			'</div>'
 	}));
+
+	const archivedCount = allProjects.filter((p) => p.archived).length;
+	const projects = [
+		...allProjects.filter((p) => !p.archived),
+		...(archivedCount > 0
+			? [
+					{
+						key: 'archived',
+						archived: false,
+						link: '/terminal/projects?archived=true',
+						content: `archived/ (${archivedCount})`,
+						hover:
+							"<div class='flex flex-col gap-2'><p>View archived projects.</p></div>"
+					}
+				]
+			: [])
+	];
 
 	let sections = $state<Section[]>([
 		{ cmd: 'cat name.txt', type: 'text', content: profile.name },
@@ -128,7 +147,7 @@
 			cmd: 'view ' + h,
 			type: 'text',
 			// @ts-ignore
-			content: projects.some((c) => c.content.toLowerCase() === h.toLowerCase())
+			content: allProjects.some((c) => c.content.toLowerCase() === h.toLowerCase())
 				? `Opening project ${h}...`
 				: `view: ${h}: No such project found.`
 		}));

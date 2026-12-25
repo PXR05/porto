@@ -1,0 +1,96 @@
+---
+title: Scoping Custom Roles to an Org Tree
+subtitle: Database-backed permissions, reporting-tree traversal, cycle checks, and role-enforced 2FA.
+summary: How Gridlock replaces hardcoded HRIS roles with configurable permission sets scoped to a live reporting hierarchy.
+projectId: gridlock
+tags:
+  - RBAC
+  - Org Tree
+  - TypeScript
+  - PostgreSQL
+order: 0
+---
+
+<script lang="ts">
+	import GridlockScopeTree from '#lib/components/notes/GridlockScopeTree.svelte';
+</script>
+
+In Panopticon, authorization was simple because the company structure was fixed: employees submitted requests, managers approved them, and admins ran payroll. Turning that codebase into **Gridlock**, a general HRIS meant for different companies, broke that assumption right away.
+
+One company wants HR to manage employee profiles and leave across every division without seeing payroll. Another wants Finance to run payroll and approve loans without editing employee records. A line manager needs to approve attendance and leave, but only for people in their reporting chain.
+
+Hardcoding checks like `user.role === 'hr'` into route handlers turns every company policy into a code fork. Gridlock splits authorization into two independent layers: a database-backed **capability matrix** for what a role can do, and a **reporting-tree scope check** for whose records it can touch.
+
+## Roles as data
+
+Instead of a fixed enum, Gridlock stores roles in a PostgreSQL `roles` table with a `jsonb` permissions payload covering eight module flags (`employees`, `attendance`, `leave`, `reimbursement`, `payroll`, `loans`, `documents`, `settings`) plus one scope flag (`allDivisions`).
+
+Five default roles are seeded on first boot, and admins can create, edit, soft-delete, or restore custom roles at runtime:
+
+| Role | Module flags | `allDivisions` | Typical scope |
+| --- | --- | --- | --- |
+| `admin` | all modules (immutable) | yes | entire company |
+| `hr` | employees, attendance, leave, documents | yes | entire company |
+| `finance` | payroll, loans, reimbursement | no | own team or explicit approver |
+| `manager` | attendance, leave, reimbursement | no | direct and nested reports |
+| `employee` | none | no | self only |
+
+Every role edit writes an `audit_log` entry and clears a 30-second in-memory role cache (`invalidateRolesCache()`). Two guardrails prevent a bad edit or database hiccup from locking admins out: `admin` always short-circuits to full permissions regardless of what is stored in its row, and if the role query fails during session validation, `getRolesMap()` falls back to the built-in defaults so active sessions still resolve predictably.
+
+## Capabilities vs. record scope
+
+A capability flag only answers whether a user can open a module, not which rows they are allowed to read or approve. Giving a `manager` role `leave: true` should let them review requests from their own team, not from another department.
+
+Route loaders check capability first (for example, `canManageLeave(user)`), and record-level queries then pass the actor and target employee ID into `canAccessEmployeeRecord()`:
+
+```ts
+export async function canAccessEmployeeRecord(
+	actor: User,
+	targetEmployeeId: string,
+	approverIds?: string[] | null
+): Promise<boolean> {
+	if (actor.id === targetEmployeeId) return true;
+	if (hasAllDivisionsAccess(actor)) return true;
+	if (approverIds?.includes(actor.id)) return true;
+	return isSubordinateOf(actor.id, targetEmployeeId);
+}
+```
+
+The four branches run in order of cost and specificity:
+
+1. **Self**: Employees can always view their own attendance, leave, loan, and payslip records.
+2. **Org-wide scope (`allDivisions`)**: Roles such as `admin` and `hr` bypass the reporting tree completely.
+3. **Explicit approvers (`approverIds`)**: Individual requests can name a cross-division reviewer (such as a Finance reviewer on a reimbursement or loan) without giving that role org-wide visibility.
+4. **Reporting subtree (`isSubordinateOf`)**: Everyone else falls back to a breadth-first traversal of `profiles.managerId` starting from `actor.id`.
+
+Loading active `(id, managerId)` pairs into memory and running breadth-first search in TypeScript stays fast for typical company sizes (tens to a few thousand employees) and avoids writing separate recursive SQL queries across every attendance, leave, loan, and reimbursement endpoint.
+
+<GridlockScopeTree />
+
+## Keeping the reporting graph acyclic
+
+Once managers can be reassigned in the UI or through CSV imports, the reporting hierarchy is no longer guaranteed to stay a tree. If `Eng Lead` manages `Dev 1`, and someone later assigns `Eng Lead` to report to `Dev 1`, the graph contains a cycle.
+
+Even with a `visited` set keeping BFS from looping forever, a cycle breaks org-chart rendering and lets a subordinate become their own manager's approver. Before any profile update writes `managerId`, Gridlock runs a pure cycle check:
+
+```ts
+export function wouldCreateCycle(
+	nodes: OrgNode[],
+	employeeId: string,
+	candidateManagerId: string | null
+): boolean {
+	if (!candidateManagerId) return false;
+	if (candidateManagerId === employeeId) return true;
+	return getDescendantIds(nodes, employeeId).includes(candidateManagerId);
+}
+```
+
+Assigning `candidateManagerId` as `employeeId`'s manager creates a cycle if and only if the candidate is `employeeId` itself or already lives inside `employeeId`'s descendant subtree. As a second safety net, `buildOrgTree()` checks ancestor chains while assembling the chart so corrupted imported data degrades to a root node instead of disappearing silently.
+
+## Policy hooks on top of roles
+
+Because role keys are normalized strings shared across the database, company-wide security policies plug straight into them without hardcoding role names.
+
+For example, `companySettings.twoFactorRequiredRoles` lets an organization require TOTP 2FA for high-privilege roles such as `admin`, `hr`, and `finance` while keeping it optional for general staff. `hooks.server.ts` checks that list before any route handler runs: if a signed-in user matches a required role and has not enrolled TOTP yet, API requests receive a `403` and page requests redirect straight to `/auth/2fa/setup` with the original path preserved.
+
+Separating module capabilities, reporting-tree visibility, and role-keyed policies is what turns a single-company internal tool into a configurable HRIS. Adding a regional manager or a read-only payroll auditor becomes a settings change instead of a deployment.

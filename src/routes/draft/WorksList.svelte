@@ -2,7 +2,9 @@
 	import { projects } from '#lib/data.js';
 	import { ArrowUpRight } from '@lucide/svelte';
 
-	const highlightedProjects = Object.values(projects).filter((project) => project.highlight);
+	const highlightedProjects = Object.values(projects).filter(
+		(project) => project.highlight && !project.archived
+	);
 </script>
 
 <div class="border-foreground/30 flex flex-col border-t">

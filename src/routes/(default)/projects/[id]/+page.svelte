@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Carousel from '#lib/components/Carousel.svelte';
+	import { projects } from '#lib/data.ts';
 	import { noteByProjectId } from '#lib/notes/index.ts';
 	import PageTitle from '../../PageTitle.svelte';
 	import type { PageProps } from './$types';
@@ -8,16 +9,50 @@
 
 	const project = $derived(data.project);
 	const notePost = $derived(noteByProjectId.get(params.id) ?? null);
+	const supersedesProject = $derived(
+		project.supersedes ? projects[project.supersedes] ?? null : null
+	);
+	const supersededByProject = $derived(
+		project.supersededBy ? projects[project.supersededBy] ?? null : null
+	);
 </script>
 
 <svelte:head>
 	<title>{project.title} | PXR</title>
 	<meta name="description" content={project.content} />
 </svelte:head>
-<a href="/projects" class="text-rust w-fit underline underline-offset-4">← Projects</a>
+<a
+	href={project.archived ? '/projects/archive' : '/projects'}
+	class="text-rust w-fit underline underline-offset-4"
+>
+	{project.archived ? '← Archived projects' : '← Projects'}
+</a>
 <div>
 	<PageTitle text={project.title} />
-	<p class="text-teal mt-2 text-sm">{project.tags.join(' · ')}</p>
+	<p class="text-teal mt-2 text-sm">
+		{project.tags.join(' · ')}{#if project.archived} · Archived{/if}
+	</p>
+	{#if supersedesProject && project.supersedes}
+		<p class="font-term_sans text-muted-foreground mt-2 text-xs tracking-normal [word-spacing:normal]">
+			Built as the generalized successor to
+			<a
+				href="/projects/{project.supersedes}"
+				class="text-rust underline underline-offset-4"
+			>
+				{supersedesProject.title}
+			</a>.
+		</p>
+	{:else if supersededByProject && project.supersededBy}
+		<p class="font-term_sans text-muted-foreground mt-2 text-xs tracking-normal [word-spacing:normal]">
+			Succeeded by
+			<a
+				href="/projects/{project.supersededBy}"
+				class="text-teal underline underline-offset-4"
+			>
+				{supersededByProject.title}
+			</a>, a more general and customizable version.
+		</p>
+	{/if}
 </div>
 <p
 	class="font-prop_mono text-[1.02rem] leading-relaxed font-normal tracking-[-0.01em] [word-spacing:normal]"

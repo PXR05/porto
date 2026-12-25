@@ -15,6 +15,13 @@
 
 	let selectedProject = $state<(typeof projects)[string]>();
 	let open = $state(false);
+	let showArchived = $state(false);
+
+	const visibleProjectEntries = Object.entries(projects).filter(([, project]) => !project.archived);
+	const archivedProjectEntries = Object.entries(projects).filter(([, project]) =>
+		Boolean(project.archived)
+	);
+	const displayedEntries = $derived(showArchived ? archivedProjectEntries : visibleProjectEntries);
 
 	$effect(() => {
 		if (browser) {
@@ -56,12 +63,11 @@
 		</h1>
 	{/if}
 	<div class="bg-foreground grid grid-cols-2 gap-px rounded-lg p-px">
-		{#each Object.entries(projects) as [key, project], i}
-			{@const length = Object.keys(projects).length}
+		{#each displayedEntries as [key, project], i (key)}
 			<button
 				class="group bg-background flex h-24 items-center rounded-[calc(var(--radius)-1px)] px-6 transition-all max-sm:flex-col-reverse sm:justify-between sm:gap-4 md:h-28 md:px-10"
 				onclick={() => {
-					if (i === length - 1) {
+					if (key === 'others') {
 						window.open(project.link, '_blank');
 						return;
 					}
@@ -96,6 +102,17 @@
 			</button>
 		{/each}
 	</div>
+	{#if archivedProjectEntries.length > 0}
+		<div class="mt-2 flex justify-end">
+			<button
+				type="button"
+				onclick={() => (showArchived = !showArchived)}
+				class="text-muted-foreground/70 hover:text-primary cursor-pointer text-xs underline underline-offset-4 transition-colors"
+			>
+				{showArchived ? '← back to projects' : `archived (${archivedProjectEntries.length})`}
+			</button>
+		</div>
+	{/if}
 </div>
 
 <Dialog.Root bind:open>

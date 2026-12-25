@@ -13,8 +13,26 @@ export const projects: Record<
 		carouselLength: number;
 		highlight?: boolean;
 		substantial?: boolean;
+		archived?: boolean;
+		supersedes?: string;
+		supersededBy?: string;
 	}
 > = {
+	gridlock: {
+		title: 'Gridlock',
+		content:
+			'A general-purpose HRIS for Indonesian companies, built as a more customizable and feature-rich successor to Panopticon. Brings attendance, shift rosters, leave, reimbursements, loans, contracts, and Indonesian payroll into one configurable workspace.',
+		details: [
+			'Evolved Panopticon into a configurable HRIS with SvelteKit, Drizzle ORM, PostgreSQL, and Docker Compose, adding a first-run setup wizard, live company settings, and a multi-provider email outbox (SMTP and Resend).',
+			'Replaced fixed roles with database-backed RBAC (custom roles and 9 granular permission flags) paired with reporting-tree scoping, cycle-safe org charts, role-enforced TOTP 2FA, and audit logs.',
+			'Expanded HR and payroll modules with shift rosters, overtime tracking, employee loans, PKWT/PKWTT contract expiry jobs, encrypted PDF payslips, bank transfer exports, and Coretax XML output.'
+		],
+		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
+		link: 'https://gridlock.pxr0.dev',
+		carouselLength: 5,
+		highlight: true,
+		supersedes: 'panopticon'
+	},
 	panopticon: {
 		title: 'Panopticon',
 		content:
@@ -26,7 +44,9 @@ export const projects: Record<
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
 		link: 'https://pxr0.pages.dev/?project=panopticon&splash=false#projects',
-		carouselLength: 3
+		carouselLength: 3,
+		archived: true,
+		supersededBy: 'gridlock'
 	},
 	yorishiro: {
 		title: 'Yorishiro',
@@ -70,35 +90,38 @@ export const projects: Record<
 		carouselLength: 5,
 		highlight: true
 	},
-	// preprocess: {
-	// 	title: 'Preprocess',
-	// 	content:
-	// 		'A web app with a collection of tools to preprocesses multiple types of data. Uses ffmpeg.wasm for audio processing and Tesseract.js for OCR. Built using Svelte and Tailwind.',
-	// 	tags: ['Web', 'Svelte', 'TypeScript', 'ffmpeg', 'Tesseract'],
-	// 	link: 'https://preprocess.pages.dev',
-	// 	carouselLength: 9
-	// },
-	// binary: {
-	// 	title: 'Binary',
-	// 	content:
-	// 		'A variation of tic-tac-toe built using Svelte with the ability to do co-op multiplayer using the PeerJS WebRTC library.',
-	// 	tags: ['Web', 'Svelte', 'TypeScript', 'WebRTC'],
-	// 	link: 'https://binarygame.pages.dev',
-	// 	carouselLength: 3
-	// },
-	// kotak: {
-	// 	title: 'Kotak',
-	// 	content:
-	// 		'A self-hosted file management system built with SvelteKit that provides secure file storage, organization, and sharing capabilities. This web app allows you to upload, organize, preview, and share files through an intuitive interface, basically a simple personal cloud storage that you control completely.',
-	// 	details: [
-	// 		'Built self-hosted cloud storage with SvelteKit, Drizzle ORM, PostgreSQL, Valkey, and Docker Compose, separating remote functions for metadata from REST endpoints for binary streaming and XHR uploads.',
-	// 		'Implemented drag-and-drop uploads, virtualized folder browsing, inline previews with LQIP placeholders, bulk ZIP actions, and recoverable trash.',
-	// 		'Secured private and shared access with Argon2 + Oslo session cookies, rate limiting, and permissioned share links (read/write, expiration, public or email-restricted).'
-	// 	],
-	// 	tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
-	// 	link: 'https://github.com/PXR05/kotak',
-	// 	carouselLength: 3
-	// },
+	preprocess: {
+		title: 'Preprocess',
+		content:
+			'A web app with a collection of tools to preprocesses multiple types of data. Uses ffmpeg.wasm for audio processing and Tesseract.js for OCR. Built using Svelte and Tailwind.',
+		tags: ['Web', 'Svelte', 'TypeScript', 'ffmpeg', 'Tesseract'],
+		link: 'https://preprocess.pages.dev',
+		carouselLength: 9,
+		archived: true
+	},
+	binary: {
+		title: 'Binary',
+		content:
+			'A variation of tic-tac-toe built using Svelte with the ability to do co-op multiplayer using the PeerJS WebRTC library.',
+		tags: ['Web', 'Svelte', 'TypeScript', 'WebRTC'],
+		link: 'https://binarygame.pages.dev',
+		carouselLength: 3,
+		archived: true
+	},
+	kotak: {
+		title: 'Kotak',
+		content:
+			'A self-hosted file management system built with SvelteKit that provides secure file storage, organization, and sharing capabilities. This web app allows you to upload, organize, preview, and share files through an intuitive interface, basically a simple personal cloud storage that you control completely.',
+		details: [
+			'Built self-hosted cloud storage with SvelteKit, Drizzle ORM, PostgreSQL, Valkey, and Docker Compose, separating remote functions for metadata from REST endpoints for binary streaming and XHR uploads.',
+			'Implemented drag-and-drop uploads, virtualized folder browsing, inline previews with LQIP placeholders, bulk ZIP actions, and recoverable trash.',
+			'Secured private and shared access with Argon2 + Oslo session cookies, rate limiting, and permissioned share links (read/write, expiration, public or email-restricted).'
+		],
+		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
+		link: 'https://github.com/PXR05/kotak',
+		carouselLength: 3,
+		archived: true
+	},
 	audiosync: {
 		title: 'AudioSync',
 		content:
@@ -112,14 +135,15 @@ export const projects: Record<
 		link: 'https://github.com/PXR05/audiosync',
 		carouselLength: 3
 	},
-	// kanade: {
-	// 	title: 'Kanade',
-	// 	content:
-	// 		'A terminal music player written in Go. Manage and play music from a minimal TUI, with support for local libraries, album art, and metadata display.',
-	// 	tags: ['Terminal', 'Go', 'Bubble Tea', 'ffmpeg'],
-	// 	link: 'https://github.com/PXR05/kanade',
-	// 	carouselLength: 3
-	// },
+	kanade: {
+		title: 'Kanade',
+		content:
+			'A terminal music player written in Go. Manage and play music from a minimal TUI, with support for local libraries, album art, and metadata display.',
+		tags: ['Terminal', 'Go', 'Bubble Tea', 'ffmpeg'],
+		link: 'https://github.com/PXR05/kanade',
+		carouselLength: 3,
+		archived: true
+	},
 	monograph: {
 		title: 'Monograph',
 		content:
@@ -146,14 +170,15 @@ export const projects: Record<
 		link: 'https://github.com/PXR05/archive',
 		carouselLength: 2
 	},
-	// neiro: {
-	// 	title: 'Neiro',
-	// 	content:
-	// 		'Mobile music player and downloader built using flutter. Able to download music from Spotify and YouTube. Uses YouTube’s public API and Spotify’s official API.',
-	// 	tags: ['Mobile', 'Flutter', 'Dart'],
-	// 	link: 'https://gitfront.io/r/PXR05/vzsoXNa8AR3m/neiro-flutter/',
-	// 	carouselLength: 2
-	// },
+	neiro: {
+		title: 'Neiro',
+		content:
+			'Mobile music player and downloader built using flutter. Able to download music from Spotify and YouTube. Uses YouTube’s public API and Spotify’s official API.',
+		tags: ['Mobile', 'Flutter', 'Dart'],
+		link: 'https://gitfront.io/r/PXR05/vzsoXNa8AR3m/neiro-flutter/',
+		carouselLength: 2,
+		archived: true
+	},
 	others: {
 		title: 'Others',
 		content:
@@ -165,6 +190,12 @@ export const projects: Record<
 };
 
 export const fullProjects = new Map(Object.entries(projects).filter(([id]) => id !== 'others'));
+export const activeProjects = new Map(
+	Object.entries(projects).filter(([id, project]) => id !== 'others' && !project.archived)
+);
+export const archivedProjects = new Map(
+	Object.entries(projects).filter(([id, project]) => id !== 'others' && Boolean(project.archived))
+);
 
 type Contact = {
 	label: string;
