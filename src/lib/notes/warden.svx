@@ -1,8 +1,8 @@
 ---
 title: Scoping Custom Roles to an Org Tree
 subtitle: Database-backed permissions, reporting-tree traversal, cycle checks, and role-enforced 2FA.
-summary: How Gridlock replaces hardcoded HRIS roles with configurable permission sets scoped to a live reporting hierarchy.
-projectId: gridlock
+summary: How Warden replaces hardcoded HRIS roles with configurable permission sets scoped to a live reporting hierarchy.
+projectId: warden
 tags:
   - RBAC
   - Org Tree
@@ -12,18 +12,18 @@ order: 0
 ---
 
 <script lang="ts">
-	import GridlockScopeTree from '#lib/components/notes/GridlockScopeTree.svelte';
+	import WardenScopeTree from '#lib/components/notes/WardenScopeTree.svelte';
 </script>
 
-In Panopticon, authorization was simple because the company structure was fixed: employees submitted requests, managers approved them, and admins ran payroll. Turning that codebase into **Gridlock**, a general HRIS meant for different companies, broke that assumption right away.
+In Panopticon, authorization was simple because the company structure was fixed: employees submitted requests, managers approved them, and admins ran payroll. Turning that codebase into **Warden**, a general HRIS meant for different companies, broke that assumption right away.
 
 One company wants HR to manage employee profiles and leave across every division without seeing payroll. Another wants Finance to run payroll and approve loans without editing employee records. A line manager needs to approve attendance and leave, but only for people in their reporting chain.
 
-Hardcoding checks like `user.role === 'hr'` into route handlers turns every company policy into a code fork. Gridlock splits authorization into two independent layers: a database-backed **capability matrix** for what a role can do, and a **reporting-tree scope check** for whose records it can touch.
+Hardcoding checks like `user.role === 'hr'` into route handlers turns every company policy into a code fork. Warden splits authorization into two independent layers: a database-backed **capability matrix** for what a role can do, and a **reporting-tree scope check** for whose records it can touch.
 
 ## Roles as data
 
-Instead of a fixed enum, Gridlock stores roles in a PostgreSQL `roles` table with a `jsonb` permissions payload covering eight module flags (`employees`, `attendance`, `leave`, `reimbursement`, `payroll`, `loans`, `documents`, `settings`) plus one scope flag (`allDivisions`).
+Instead of a fixed enum, Warden stores roles in a PostgreSQL `roles` table with a `jsonb` permissions payload covering eight module flags (`employees`, `attendance`, `leave`, `reimbursement`, `payroll`, `loans`, `documents`, `settings`) plus one scope flag (`allDivisions`).
 
 Five default roles are seeded on first boot, and admins can create, edit, soft-delete, or restore custom roles at runtime:
 
@@ -65,13 +65,13 @@ The four branches run in order of cost and specificity:
 
 Loading active `(id, managerId)` pairs into memory and running breadth-first search in TypeScript stays fast for typical company sizes (tens to a few thousand employees) and avoids writing separate recursive SQL queries across every attendance, leave, loan, and reimbursement endpoint.
 
-<GridlockScopeTree />
+<WardenScopeTree />
 
 ## Keeping the reporting graph acyclic
 
 Once managers can be reassigned in the UI or through CSV imports, the reporting hierarchy is no longer guaranteed to stay a tree. If `Eng Lead` manages `Dev 1`, and someone later assigns `Eng Lead` to report to `Dev 1`, the graph contains a cycle.
 
-Even with a `visited` set keeping BFS from looping forever, a cycle breaks org-chart rendering and lets a subordinate become their own manager's approver. Before any profile update writes `managerId`, Gridlock runs a pure cycle check:
+Even with a `visited` set keeping BFS from looping forever, a cycle breaks org-chart rendering and lets a subordinate become their own manager's approver. Before any profile update writes `managerId`, Warden runs a pure cycle check:
 
 ```ts
 export function wouldCreateCycle(

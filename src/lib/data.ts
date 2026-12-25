@@ -18,8 +18,8 @@ export const projects: Record<
 		supersededBy?: string;
 	}
 > = {
-	gridlock: {
-		title: 'Gridlock',
+	warden: {
+		title: 'Warden',
 		content:
 			'A general-purpose HRIS for Indonesian companies, built as a more customizable and feature-rich successor to Panopticon. Brings attendance, shift rosters, leave, reimbursements, loans, contracts, and Indonesian payroll into one configurable workspace.',
 		details: [
@@ -28,7 +28,7 @@ export const projects: Record<
 			'Expanded HR and payroll modules with shift rosters, overtime tracking, employee loans, PKWT/PKWTT contract expiry jobs, encrypted PDF payslips, bank transfer exports, and Coretax XML output.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
-		link: 'https://gridlock.pxr0.dev',
+		link: 'https://warden.pxr0.dev',
 		carouselLength: 5,
 		highlight: true,
 		supersedes: 'panopticon'
@@ -46,7 +46,7 @@ export const projects: Record<
 		link: 'https://pxr0.pages.dev/?project=panopticon&splash=false#projects',
 		carouselLength: 3,
 		archived: true,
-		supersededBy: 'gridlock'
+		supersededBy: 'warden'
 	},
 	yorishiro: {
 		title: 'Yorishiro',
