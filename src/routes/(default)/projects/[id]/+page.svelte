@@ -21,38 +21,40 @@
 	<title>{project.title} | PXR</title>
 	<meta name="description" content={project.content} />
 </svelte:head>
-<a
-	href={project.archived ? '/projects/archive' : '/projects'}
-	class="text-rust w-fit underline underline-offset-4"
->
-	{project.archived ? '← Archived projects' : '← Projects'}
-</a>
-<div>
-	<PageTitle text={project.title} />
-	<p class="text-teal mt-2 text-sm">
-		{project.tags.join(' · ')}{#if project.archived} · Archived{/if}
-	</p>
-	{#if supersedesProject && project.supersedes}
-		<p class="font-term_sans text-muted-foreground mt-2 text-xs tracking-normal [word-spacing:normal]">
-			Built as the generalized successor to
-			<a
-				href="/projects/{project.supersedes}"
-				class="text-rust underline underline-offset-4"
-			>
-				{supersedesProject.title}
-			</a>.
+<div class="flex flex-col gap-2">
+	<a
+		href={project.archived ? '/projects/archive' : '/projects'}
+		class="text-rust w-fit underline underline-offset-4"
+	>
+		{project.archived ? '← Archived projects' : '← Projects'}
+	</a>
+	<div>
+		<PageTitle text={project.title} />
+		<p class="text-teal mt-2 text-sm">
+			{project.tags.join(' · ')}{#if project.archived} · Archived{/if}
 		</p>
-	{:else if supersededByProject && project.supersededBy}
-		<p class="font-term_sans text-muted-foreground mt-2 text-xs tracking-normal [word-spacing:normal]">
-			Succeeded by
-			<a
-				href="/projects/{project.supersededBy}"
-				class="text-teal underline underline-offset-4"
-			>
-				{supersededByProject.title}
-			</a>, a more general and customizable version.
-		</p>
-	{/if}
+		{#if supersedesProject && project.supersedes}
+			<p class="font-term_sans text-muted-foreground mt-2 text-xs tracking-normal [word-spacing:normal]">
+				Built as the generalized successor to
+				<a
+					href="/projects/{project.supersedes}"
+					class="text-rust underline underline-offset-4"
+				>
+					{supersedesProject.title}
+				</a>.
+			</p>
+		{:else if supersededByProject && project.supersededBy}
+			<p class="font-term_sans text-muted-foreground mt-2 text-xs tracking-normal [word-spacing:normal]">
+				Succeeded by
+				<a
+					href="/projects/{project.supersededBy}"
+					class="text-teal underline underline-offset-4"
+				>
+					{supersededByProject.title}
+				</a>, a more general and customizable version.
+			</p>
+		{/if}
+	</div>
 </div>
 <p
 	class="font-prop_mono text-[1.02rem] leading-relaxed font-normal tracking-[-0.01em] [word-spacing:normal]"

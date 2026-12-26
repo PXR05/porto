@@ -171,16 +171,18 @@
 	aria-hidden="true"
 ></div>
 
-<a href="/notes" class="text-rust w-fit underline underline-offset-4">← Notes</a>
+<div class="flex flex-col gap-2">
+	<a href="/notes" class="text-rust w-fit underline underline-offset-4">← Notes</a>
 
-<header class="space-y-2 tracking-[-0.01em] [word-spacing:normal]">
-	<PageTitle text={meta.title} />
-	{#if meta.tags.length}
-		<p class="text-teal text-sm font-semibold tracking-tighter [word-spacing:-0.2em]">
-			{meta.tags.join(' · ')}
-		</p>
-	{/if}
-</header>
+	<header class="space-y-2 tracking-[-0.01em] [word-spacing:normal]">
+		<PageTitle text={meta.title} />
+		{#if meta.tags.length}
+			<p class="text-teal text-sm font-semibold tracking-tighter [word-spacing:-0.2em]">
+				{meta.tags.join(' · ')}
+			</p>
+		{/if}
+	</header>
+</div>
 
 {#if sections.length > 1}
 	<details

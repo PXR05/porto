@@ -4,9 +4,9 @@
 </script>
 
 <svelte:head><title>Projects | PXR</title></svelte:head>
-<div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-col gap-2">
+	<a href="/" class="text-rust w-fit underline underline-offset-4">← Home</a>
 	<PageTitle text="Projects" />
-	<a href="/" class="text-rust underline underline-offset-4"> ← Home </a>
 </div>
 <ul class="divide-border divide-y">
 	{#each activeProjects as [key, project] (key)}

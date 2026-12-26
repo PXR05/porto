@@ -1,9 +1,14 @@
 <script lang="ts">
 	import { contacts } from '#lib/data.ts';
 	import { onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
 	let { children } = $props();
+
+	const isSubpage = $derived(
+		page.url.pathname.startsWith('/notes') || page.url.pathname.startsWith('/projects')
+	);
 
 	onNavigate(({ from, to, complete }) => {
 		if (
@@ -32,10 +37,12 @@
 <div class="@container w-full">
 	<main
 		in:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}
-		class="font-term_sans mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center gap-6 p-4 tracking-tighter select-text [word-spacing:-0.2em] max-md:pb-20"
+		class="font-term_sans mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-4 tracking-tighter select-text [word-spacing:-0.2em] {isSubpage
+			? 'justify-start pt-24 pb-12'
+			: 'justify-center py-4 max-md:pb-20'}"
 	>
 		{@render children()}
-		<div aria-hidden="true" class="mt-2 flex h-1.5 w-full">
+		<div aria-hidden="true" class="{isSubpage ? 'mt-6' : 'mt-2'} flex h-1.5 w-full">
 			<div class="bg-rust flex-1"></div>
 			<div class="bg-mustard flex-1"></div>
 			<div class="bg-teal flex-1"></div>

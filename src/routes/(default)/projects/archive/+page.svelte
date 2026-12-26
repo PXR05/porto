@@ -4,9 +4,9 @@
 </script>
 
 <svelte:head><title>Archived Projects | PXR</title></svelte:head>
-<div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-col gap-2">
+	<a href="/projects" class="text-rust w-fit underline underline-offset-4">← Projects</a>
 	<PageTitle text="Archived" />
-	<a href="/projects" class="text-rust underline underline-offset-4"> ← Projects </a>
 </div>
 <ul class="divide-border divide-y">
 	{#each archivedProjects as [key, project] (key)}

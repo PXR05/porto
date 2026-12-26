@@ -1,0 +1,103 @@
+---
+title: 65,000 IEM Curves in One Catalog
+subtitle: Caching flaky scrapes, swapping immutable SQLite snapshots, aligning frequency curves, and shipping the result as static JSON.
+summary: How Measurements gathers 65,645 IEM recordings across 119 Squiglink databases through a resumable Go and SQLite pipeline, then compiles the catalog into a static browser dashboard.
+projectId: measurements
+tags:
+  - Go
+  - SQLite
+  - Data Pipeline
+order: 1
+---
+
+<script lang="ts">
+	import MeasurementsPipeline from '#lib/components/notes/MeasurementsPipeline.svelte';
+	import MeasurementsConsensus from '#lib/components/notes/MeasurementsConsensus.svelte';
+	import MeasurementsBiquadEQ from '#lib/components/notes/MeasurementsBiquadEQ.svelte';
+</script>
+
+Anyone comparing in-ear monitors (IEMs) eventually runs into Squiglink. Dozens of independent reviewers host their own measurement databases under one loose convention, publishing raw text files of frequency and sound pressure pairs. Individually, each site works well for looking up a handful of pairs. Together, across **119 sources**, there are **9,507 models**, **65,645 recordings**, and roughly **49.7 million raw data points**.
+
+The hard part is turning those scattered folders into a single dataset that stays accurate across repeated imports. Reviewers name the same model differently, measure on two incompatible coupler standards (`711` and `5128`), record at arbitrary playback volumes, and export files with uneven frequency spacing. On top of the data quirks, fetching tens of thousands of small text files over the public web fails constantly from rate limits, slow timeouts, and sudden HTTP 403 responses.
+
+**Measurements** handles that problem by separating the work into four stages: fetch and cache raw responses, resample valid curves into a shared grid, rebuild and publish an immutable SQLite snapshot, and optionally export the finished catalog to static JSON for the web app at [measurements.pxr0.dev](https://measurements.pxr0.dev).
+
+## Caching flaky scrapes
+
+A naive scraper downloads every file straight into a database transaction. When the 42,000th request times out or a host starts blocking requests with HTTP 403, the run either aborts and wastes an hour of fetching, or forces you to hammer the same reviewer sites all over again just to tweak a parsing rule.
+
+The seeder in `internal/ingest/seeder.go` starts from the public registry (`squigsites.json`) and works through a bounded pool of four concurrent workers with a 30-second HTTP timeout. Before it changes any files, it claims a PID lock file (`.seed.lock`) in the data directory so two imports cannot step on each other. If an earlier process crashed and left the lock behind, `storage.Lock` checks whether that PID is still running and reclaims the file.
+
+Every response goes straight to a content-addressed cache in `raw_cache/` before the parser touches it:
+
+```go
+// internal/ingest/cache.go
+archive := filepath.Join(
+	c.root,
+	"responses",
+	digest([]byte(r.URL)),
+	r.FetchedAt.Format("20060102T150405.000000000")+".json",
+)
+if err = storage.AtomicWrite(archive, meta); err != nil {
+	return cacheError{err}
+}
+```
+
+Response bodies are keyed by their SHA-256 digest and checksum-verified whenever read back. Both the metadata JSON and the raw body go through `storage.AtomicWrite`, which writes to a temporary `.pending-*` file and renames it into place. A power loss or crash mid-write never leaves half a file pretending to be valid cached data. That separation also pays off during development: running with `-offline` re-parses and rebuilds the entire database from local disk without sending a single request upstream.
+
+Progress itself lives in SQLite inside `import_state`. If a run stops halfway through, restarting with the same registry and filters skips every measurement job that already finished. Sites that return HTTP 403 are recorded as issues and skipped so one uncooperative server never blocks the rest of the catalog. When a very first import cannot finish in one sitting, `PublishPartial` lets you publish whatever recordings were already saved instead of staring at an empty API.
+
+## Immutable SQLite snapshots
+
+Editing a live serving database while a long rebuild runs creates a familiar set of headaches. Users hit partially merged records, curation rules collide with active queries, and undoing a bad merge turns into a manual cleanup job.
+
+Measurements avoids mutating the database that the API serves. Every import or curation edit (merging duplicate model names, hiding a bad capture, excluding a source, or overriding a brand) runs inside a single transaction against the working file (`measurements.sqlite`). A quick safety check aborts that transaction if the rules would leave the catalog empty.
+
+Once the rebuild commits, the server publishes a brand-new read-only copy named `measurements.sqlite.vN`, opens it to verify schema version and row counts via `validate.sql`, and writes the new version number into `measurements.sqlite.current` using an atomic rename.
+
+That design spends extra disk space because each published version keeps a full copy of the SQLite file. In exchange, reads never block on writes, broken imports leave the active snapshot untouched, and rolling back a bad curation run takes a single pointer swap back to the previous version while preserving your working import progress.
+
+<MeasurementsPipeline />
+
+## Aligning 65,000 curves
+
+Even after every file lands on disk, you still cannot average two recordings straight out of their text files. One reviewer captures a sweep around `84 dB` while another calibrates at `75 dB`. One file exports 200 log-spaced points while another exports 1,200 linear bins. Occasional captures arrive truncated at `4 kHz` or start above `100 Hz`, which would skew any average that included them.
+
+To make recordings comparable, `internal/storage/curves/resample.go` projects every valid capture onto the same **120-point log-spaced grid** between `20 Hz` and `20 kHz`. Logarithmic spacing puts more points in the bass and midrange where human pitch perception is finer, instead of wasting half the array above `10 kHz`.
+
+Before a curve enters the catalog, it goes through four cleanup steps:
+
+1. **Deduplicate and validate**: Remove non-positive frequencies, average duplicate bins, and drop sweeps with fewer than 20 points, a start frequency above `100 Hz`, or a top end below `6 kHz`.
+2. **Interpolate in log space**: Fill all 120 grid slots linearly along `log10(Hz)` so every curve shares the exact same x-axis.
+3. **Align around the midrange**: Compute the average SPL across `500 Hz` to `1000 Hz` and subtract that offset from every point. Arbitrary volume differences between reviewer rigs disappear while the overall tonal tilt stays intact.
+4. **Reject outliers and pack tightly**: Discard curves that swing more than `±60 dB` from the baseline (usually clipped or malformed exports), then encode each curve as a **480-byte** little-endian `float32` array in SQLite.
+
+With every normalized recording sharing the same 120 indices, building a consensus curve for a model and coupler rig becomes a simple element-wise mean. Measuring how closely reviewers agree (the spread metric) is the average `(max - min)` distance across the grid up to `8 kHz`.
+
+For finding similar IEMs, treating all frequencies equally produces misleading matches. Small differences in how deeply an ear tip sits inside a coupler shift sharp resonance peaks between `6 kHz` and `10 kHz` by several decibels, even on the exact same pair. `SimilarityVector` handles that by weighting everything up to `6 kHz` at `1.0`, reducing `6 kHz` to `10 kHz` to `0.4`, and ignoring frequencies above `10 kHz`.
+
+<MeasurementsConsensus />
+
+## Static export & Auto-EQ
+
+Self-hosting the Go server with SQLite works well when you want scheduled refreshes, a curation console, and live API queries. For the public site at [measurements.pxr0.dev](https://measurements.pxr0.dev), keeping a writable database and server running just to let visitors browse a read-heavy catalog adds cost and operational work that the site rarely needs.
+
+Instead, `cmd/export-snapshot` compiles the active SQLite snapshot into a folder of static JSON files. Summary pages like Overview and Analysis read precomputed totals, histograms, brand rollups, and reference curves directly. For individual models and comparisons, a deterministic FNV hash splits the 9,507-model catalog into **64 bucket files**, so the browser fetches only the chunks it needs instead of pulling the entire database on page load. The React and ECharts frontend swaps in a static API adapter at build time, letting the entire dashboard run off a CDN.
+
+Parametric EQ follows the same low-overhead approach by running inside the browser at `48 kHz` (`internal/ui/src/lib/biquad.ts`). Rather than shipping a heavy nonlinear solver, it fits standard second-order RBJ biquad filters (`PK`, `LSC`, and `HSC`) one step at a time. Each pass compares candidate frequencies and `Q` values against the remaining gap to the target curve, weights errors above `8 kHz` at `0.25` so the solver ignores narrow coupler artifacts, and keeps whichever filter reduces the weighted RMS error the most. Once the filters are set, `calculatePreamp` sweeps a 1,200-step log grid to find the highest combined boost and recommends a negative preamp value so the exported Equalizer APO profile avoids digital clipping.
+
+<MeasurementsBiquadEQ />
+
+## Limits of frequency graphs
+
+Normalized frequency curves make it practical to scan 9,500 models and spot broad tonal habits quickly, yet a coupler graph never tells the whole story. Two IEMs with nearly overlapping frequency response lines do not necessarily sound the same in your ears.
+
+A coupler measurement records steady-state sound pressure at a fixed reference microphone under one controlled insertion. Several real-world factors sit outside that plot:
+
+- **Ear-canal geometry and insertion depth**: Human ear canals vary in length, shape, and acoustic impedance. That shifts treble resonances around `6 kHz` to `10 kHz` in ways a `711` or `5128` coupler cannot predict for every listener.
+- **Tip fit, seal, and shell venting**: Losing a millimeter of seal drops sub-bass sharply, and front or rear vents change bass decay, pressure buildup, and isolation.
+- **Distortion and crossover behavior**: A standard frequency sweep hides harmonic distortion at louder listening volumes, dynamic compression, and how multi-driver crossovers line up in phase.
+- **Amplifier output impedance**: Multi-driver balanced-armature designs often have uneven impedance curves, meaning their tonal balance shifts depending on the source plugged into them.
+- **Unit-to-unit variance**: Manufacturing tolerances and driver matching mean the retail pair you buy can measure noticeably differently from the reviewer sample stored in a database.
+
+Because of those limits, the catalog works best as a filter before listening. Graphs narrow thousands of models down to a realistic shortlist, show how consistently a model behaves across independent reviewers, and give you a starting point for EQ. Actually hearing the pair still decides whether it sounds right to you.

@@ -76,17 +76,17 @@ export const projects: Record<
 		carouselLength: 2,
 		highlight: true
 	},
-	cadence: {
-		title: 'Cadence',
+	measurements: {
+		title: 'Measurements',
 		content:
-			'An offline capable web music player built with SvelteKit, designed to work with a self-hosted backend. Supports library browsing and search, playlist management, queue control, listening history, and offline playback through local caching.',
+			'A Go data aggregator, REST API, and interactive analytics dashboard for exploring, comparing, and analyzing in-ear monitor (IEM) frequency response measurements across Squiglink databases. Deployed live as a static data snapshot with zero backend required.',
 		details: [
-			'Built an offline-capable web music player with SvelteKit, Tailwind CSS, Dexie.js, and virtualized lists, supporting Docker, Cloudflare, and static deployments with runtime-switchable backends.',
-			'Integrated a capability-driven client for the self-hosted AudioStream backend covering library search, playlists, stream tickets, uploads, similarity radio queues, and admin tools.',
-			'Implemented IndexedDB offline track downloads, metadata caching, queue/history management, EQ preset sync, and a mobile-optimized player UI.'
+			'Built a Go ingestion pipeline and SQLite backend that aggregates, normalizes, and reconciles fragmented Squiglink IEM datasets across 711 and 5128 rigs into canonical models and consensus curves.',
+			'Developed an interactive React, TypeScript, and ECharts analytics dashboard featuring multi-model curve comparison, six-band tuning analysis, PCA cluster maps, L/R channel quality audits, and biquad parametric EQ fitting with APO export.',
+			'Engineered immutable versioned snapshots with rollback, an SSE-backed admin curation console, and a static snapshot exporter powering the live zero-database web app.'
 		],
-		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js'],
-		link: 'https://github.com/PXR05/cadence',
+		tags: ['Web', 'Go', 'SQLite', 'React', 'TypeScript', 'ECharts'],
+		link: 'https://measurements.pxr0.dev',
 		carouselLength: 5,
 		highlight: true
 	},
@@ -121,6 +121,19 @@ export const projects: Record<
 		link: 'https://github.com/PXR05/kotak',
 		carouselLength: 3,
 		archived: true
+	},
+	cadence: {
+		title: 'Cadence',
+		content:
+			'An offline capable web music player built with SvelteKit, designed to work with a self-hosted backend. Supports library browsing and search, playlist management, queue control, listening history, and offline playback through local caching.',
+		details: [
+			'Built an offline-capable web music player with SvelteKit, Tailwind CSS, Dexie.js, and virtualized lists, supporting Docker, Cloudflare, and static deployments with runtime-switchable backends.',
+			'Integrated a capability-driven client for the self-hosted AudioStream backend covering library search, playlists, stream tickets, uploads, similarity radio queues, and admin tools.',
+			'Implemented IndexedDB offline track downloads, metadata caching, queue/history management, EQ preset sync, and a mobile-optimized player UI.'
+		],
+		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js'],
+		link: 'https://github.com/PXR05/cadence',
+		carouselLength: 5
 	},
 	audiosync: {
 		title: 'AudioSync',
@@ -168,7 +181,8 @@ export const projects: Record<
 		],
 		tags: ['Mobile', 'React Native', 'Expo', 'TypeScript', 'Whisper'],
 		link: 'https://github.com/PXR05/archive',
-		carouselLength: 2
+		carouselLength: 2,
+		archived: true
 	},
 	neiro: {
 		title: 'Neiro',
