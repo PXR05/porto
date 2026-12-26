@@ -10,6 +10,47 @@
 		page.url.pathname.startsWith('/notes') || page.url.pathname.startsWith('/projects')
 	);
 
+	let mainEl = $state<HTMLElement | null>(null);
+	let homeContentRem = $state<number | null>(null);
+	let measuredCompact = $state<boolean | null>(null);
+	let isCompact = $state(false);
+
+	function updateCompact() {
+		isCompact = window.innerWidth <= 768;
+	}
+
+	function measureHome() {
+		if (isSubpage || !mainEl) return;
+		const first = mainEl.querySelector('h1');
+		const last = mainEl.querySelector('footer');
+		if (first && last) {
+			const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+			homeContentRem =
+				Math.round(((last.getBoundingClientRect().bottom - first.getBoundingClientRect().top) / rootFontSize) * 100) /
+				100;
+			measuredCompact = isCompact;
+		}
+	}
+
+	$effect(() => {
+		updateCompact();
+		const onResize = () => {
+			updateCompact();
+			measureHome();
+		};
+		window.addEventListener('resize', onResize);
+		return () => window.removeEventListener('resize', onResize);
+	});
+
+	$effect(() => {
+		if (isSubpage || !mainEl) return;
+		measureHome();
+	});
+
+	const homeContentH = $derived(
+		homeContentRem !== null && measuredCompact === isCompact ? `${homeContentRem}rem` : undefined
+	);
+
 	onNavigate(({ from, to, complete }) => {
 		if (
 			!document.startViewTransition ||
@@ -36,9 +77,11 @@
 
 <div class="@container w-full">
 	<main
+		bind:this={mainEl}
+		style:--home-content-h={homeContentH}
 		in:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}
 		class="font-term_sans mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-4 tracking-tighter select-text [word-spacing:-0.2em] {isSubpage
-			? 'justify-start pt-24 pb-12'
+			? 'justify-start pt-[max(2rem,calc((100dvh-var(--home-content-h,28rem)-4rem)/2-2rem))] pb-12 md:pt-[max(2rem,calc((100dvh-var(--home-content-h,26rem))/2-2rem))]'
 			: 'justify-center py-4 max-md:pb-20'}"
 	>
 		{@render children()}
