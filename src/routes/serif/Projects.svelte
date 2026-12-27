@@ -17,7 +17,9 @@
 	let open = $state(false);
 	let showArchived = $state(false);
 
-	const visibleProjectEntries = Object.entries(projects).filter(([, project]) => !project.archived);
+	const visibleProjectEntries = Object.entries(projects).filter(
+		([id, project]) => id !== 'others' && !project.archived
+	);
 	const archivedProjectEntries = Object.entries(projects).filter(([, project]) =>
 		Boolean(project.archived)
 	);
@@ -67,10 +69,6 @@
 			<button
 				class="group bg-background flex h-24 items-center rounded-[calc(var(--radius)-1px)] px-6 transition-all max-sm:flex-col-reverse sm:justify-between sm:gap-4 md:h-28 md:px-10"
 				onclick={() => {
-					if (key === 'others') {
-						window.open(project.link, '_blank');
-						return;
-					}
 					openProject(key);
 				}}
 			>

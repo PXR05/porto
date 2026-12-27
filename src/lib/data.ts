@@ -90,6 +90,20 @@ export const projects: Record<
 		carouselLength: 5,
 		highlight: true
 	},
+	fto: {
+		title: 'FTO',
+		content:
+			'Direct peer-to-peer file transfer in Go over QUIC and TLS 1.3. Sends files and folders straight between devices across LANs and the internet with automatic peer discovery, NAT traversal, and no file relay server.',
+		details: [
+			'Built a cross-platform Go CLI, interactive terminal UI, and background daemon for sending files and compressed folders directly between machines, with installers and in-place self-updates.',
+			'Added automatic LAN and saved-peer discovery, NAT port mapping, and hole punching so transfers connect directly over encrypted QUIC sessions with end-to-end verification and resumable downloads.',
+			'Built a lightweight Cloudflare Workers signaling service for short transfer codes and remote peer discovery without ever routing file data through a server, with offline ticket and self-hosted fallbacks.'
+		],
+		tags: ['CLI', 'Go', 'QUIC', 'ICE', 'Cloudflare Workers'],
+		link: 'https://fto.pxr0.dev',
+		carouselLength: 5,
+		highlight: true
+	},
 	preprocess: {
 		title: 'Preprocess',
 		content:

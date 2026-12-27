@@ -35,11 +35,11 @@ Five default roles are seeded on first boot, and admins can create, edit, soft-d
 | `manager` | attendance, leave, reimbursement | no | direct and nested reports |
 | `employee` | none | no | self only |
 
-Every role edit writes an `audit_log` entry and clears a 30-second in-memory role cache (`invalidateRolesCache()`). Two guardrails prevent a bad edit or database hiccup from locking admins out: `admin` always short-circuits to full permissions regardless of what is stored in its row, and if the role query fails during session validation, `getRolesMap()` falls back to the built-in defaults so active sessions still resolve predictably.
+Every role edit writes an `audit_log` entry and clears a 30-second in-memory role cache (`invalidateRolesCache()`). Two guardrails keep a bad edit or database failure from locking admins out. The `admin` role always short-circuits to full permissions no matter what is stored in its row, and if the role query fails during session validation, `getRolesMap()` falls back to the built-in defaults so active sessions keep resolving predictably.
 
 ## Capabilities vs. record scope
 
-A capability flag only answers whether a user can open a module, not which rows they are allowed to read or approve. Giving a `manager` role `leave: true` should let them review requests from their own team, not from another department.
+A capability flag only handles role-based access (what module a user can open), not relationship-based scoping (whose rows they can read or approve). Giving a `manager` role `leave: true` should let them review requests from their own reporting chain, not from another department.
 
 Route loaders check capability first (for example, `canManageLeave(user)`), and record-level queries then pass the actor and target employee ID into `canAccessEmployeeRecord()`:
 
@@ -63,7 +63,7 @@ The four branches run in order of cost and specificity:
 3. **Explicit approvers (`approverIds`)**: Individual requests can name a cross-division reviewer (such as a Finance reviewer on a reimbursement or loan) without giving that role org-wide visibility.
 4. **Reporting subtree (`isSubordinateOf`)**: Everyone else falls back to a breadth-first traversal of `profiles.managerId` starting from `actor.id`.
 
-Loading active `(id, managerId)` pairs into memory and running breadth-first search in TypeScript stays fast for typical company sizes (tens to a few thousand employees) and avoids writing separate recursive SQL queries across every attendance, leave, loan, and reimbursement endpoint.
+Loading active `(id, managerId)` pairs in one flat query and running an `O(V + E)` breadth-first search in TypeScript stays fast for typical company sizes (tens to a few thousand employees) and avoids duplicating `WITH RECURSIVE` SQL CTEs across every attendance, leave, loan, and reimbursement endpoint. That tradeoff only flips for much larger organizations with tens of thousands of employees, where a database closure table or indexed recursive CTE becomes cheaper than shipping the edge list to the app server.
 
 <WardenScopeTree />
 
@@ -91,6 +91,6 @@ Assigning `candidateManagerId` as `employeeId`'s manager creates a cycle if and 
 
 Because role keys are normalized strings shared across the database, company-wide security policies plug straight into them without hardcoding role names.
 
-For example, `companySettings.twoFactorRequiredRoles` lets an organization require TOTP 2FA for high-privilege roles such as `admin`, `hr`, and `finance` while keeping it optional for general staff. `hooks.server.ts` checks that list before any route handler runs: if a signed-in user matches a required role and has not enrolled TOTP yet, API requests receive a `403` and page requests redirect straight to `/auth/2fa/setup` with the original path preserved.
+For example, `companySettings.twoFactorRequiredRoles` lets an organization require TOTP 2FA for high-privilege roles such as `admin`, `hr`, and `finance` while keeping it optional for general staff. Enforcing that check inside SvelteKit's `hooks.server.ts` middleware instead of individual endpoints guarantees a new route cannot accidentally skip 2FA. If a signed-in user matches a required role and has not enrolled TOTP yet, API requests receive a `403` and page requests redirect straight to `/auth/2fa/setup` with the original path preserved, while the setup and sign-out paths stay allowlisted so the user does not hit a redirect loop.
 
 Separating module capabilities, reporting-tree visibility, and role-keyed policies is what turns a single-company internal tool into a configurable HRIS. Adding a regional manager or a read-only payroll auditor becomes a settings change instead of a deployment.

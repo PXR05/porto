@@ -14,7 +14,7 @@ order: 2
 	import CadenceWindow from '#lib/components/notes/CadenceWindow.svelte';
 </script>
 
-Holding 50,000 track objects in a JavaScript array is cheap, and iterating over them only takes a few milliseconds. Mounting all 50,000 rows into the DOM at once is where a playlist view boggs down, stalls scrolling, and pushes mobile browsers toward evicting the tab for memory use.
+Holding 50,000 track objects in a JavaScript array is cheap, and iterating over them only takes a few milliseconds. Mounting all 50,000 rows into the DOM at once is where a playlist view slows down, stalls scrolling, and pushes mobile browsers toward evicting the tab for memory use.
 
 **Cadence** avoids that in large playlists, queue drawers, and add-track pickers by decoupling scroll height from the number of live DOM nodes. The interactive demo below implements the slicing math directly over 50,000 synthetic rows so you can inspect slot recycling, while the actual app wraps `@tanstack/svelte-virtual` in a reusable `VirtualScroll` component.
 
@@ -46,7 +46,7 @@ Three pieces handle that:
 
 1. **A synthetic spacer** sized to `totalTracks * rowHeight`. At `34px` per row across 50,000 tracks, the demo creates a `1,700,000px` scroll track so native scrollbar proportions and momentum feel normal.
 2. **A visible index window** computed directly from `scrollTop` with integer division.
-3. **Absolute positioning** for only `[startIndex, endIndex]`, placing each mounted row at its vertical offset with `translate3d`.
+3. **Absolute positioning** for only `[startIndex, endIndex]`, placing each mounted row at its vertical offset with `translate3d`. Using `transform` instead of mutating `top` keeps row movement on the GPU compositor layer instead of triggering layout recalculation on every scroll tick.
 
 In Svelte 5 runes, the core slice calculation is short:
 
@@ -69,9 +69,9 @@ const endIndex = $derived(
 const visibleSlice = $derived(tracks.slice(startIndex, endIndex + 1));
 ```
 
-Keying an `#each` block by physical slot index (`i % poolSize`) lets the browser reuse the same DOM elements in place and swap their text while scrolling, which works well for pure read-only tables.
+Keying an `#each` block by physical slot index (`i % poolSize`) lets the browser reuse the same DOM nodes in place and swap their text while scrolling. That works well for plain read-only tables, but it breaks stateful rows because focus, in-flight cover art requests, and open dropdowns stay attached to the recycled DOM slot when the underlying item shifts.
 
-Cadence wraps `@tanstack/svelte-virtual` inside `VirtualScroll.svelte` and keys rows by **track ID** instead. That keeps row-local state (loaded cover art, offline badges, open menus) attached to the right song when a user drags to reorder a playlist or inserts into the queue. It also handles a handful of layout details out of the box:
+Cadence wraps `@tanstack/svelte-virtual` inside `VirtualScroll.svelte` and keys rows by **track ID** instead. That keeps loaded cover art, offline badges, and open menus bound to the right song when a user drags to reorder a playlist or inserts into the queue. It also handles a handful of layout details out of the box:
 
 - Optional `firstItemHeight` overrides for lists with a taller header row.
 - Explicit `itemGap` math so spacing between rows stays consistent without adding extra height after the last item.
@@ -108,11 +108,11 @@ function scrollToTrack(index: number, container: HTMLElement) {
 }
 ```
 
-- **CSS element height ceilings**: Layout engines store CSS coordinates in fixed-point integers, capping maximum element heights around `16.7M px` to `33.5M px`. At 34px rows, 50,000 tracks only reach `1.7M px`. At Cadence's ~76–78px effective row height (row plus 4px gap), the 16.7M ceiling starts around 215,000–220,000 tracks, where a virtual-to-CSS scale factor would become necessary.
+- **CSS element height ceilings**: Layout engines store CSS coordinates in fixed-point integers with subpixel precision rather than unbounded floats. Blink packs 1/64 px units into a signed 32-bit integer, capping element heights around `33.5M px`, while engines with smaller fixed-point ranges cap near `16.7M px`. At 34px rows, 50,000 tracks only reach `1.7M px`. At Cadence's ~76–78px effective row height (row plus 4px gap), the 16.7M ceiling starts around 215,000–220,000 tracks, where a virtual-to-CSS scale factor would become necessary.
 - **`content-visibility: auto` limits**: It skips layout and paint for off-screen elements and works well for a couple thousand simple rows, yet every DOM node still lives in memory, runs its mount lifecycle, and participates in tree updates. With large playlists that do async lookups per row, true DOM windowing stays necessary.
 
 ## When not to virtualize
 
-Cadence skips `VirtualScroll` in places where lists are already bounded. The main library view loads in pages of 100, and search is backend-first with 10 results rendered in a plain `{#each}` block. Because virtualization adds fixed-height constraints and scroll-container indirection, it is reserved for unbounded views like playlists, queues, and track pickers.
+Cadence skips `VirtualScroll` wherever lists are already short. The main library view loads in pages of 100 and search returns 10 results in a plain `{#each}` block, so virtualization (along with its fixed-height rules and extra scroll-container wrapper) is reserved for open-ended views like playlists, queues, and track pickers.
 
 To verify how a virtualized list behaves in practice, open Chromium DevTools, record a Performance trace while flinging a long playlist, and watch the Elements panel to confirm DOM node count stays flat as the list grows. With Dexie.js handling local metadata and offline caching (including a linear scan over cached tracks for offline search), keeping the DOM bounded to the viewport keeps browsing responsive regardless of collection size.

@@ -40,7 +40,7 @@ Upsampling 44.1 kHz to 88.2 kHz is an exact `1:2` integer ratio, so every origin
 44100 / 48000 = 147 / 160
 ```
 
-Because `147` and `160` are coprime, output timestamps only line up with an original input sample once every 147 input samples (about every 3.33 ms). For the other 159 out of 160 output ticks, the resampler synthesizes new amplitude values between original samples using a polyphase windowed-sinc filter.
+Because `147` and `160` share no common factor, output timestamps only line up with an original input sample once every 147 input samples (about every 3.33 ms). For the other 159 out of 160 output ticks, the resampler has to compute new amplitude values between original samples using a polyphase windowed-sinc filter, since simple linear interpolation adds high-frequency distortion and aliasing while a sinc curve reconstructs the band-limited waveform from neighboring samples.
 
 Output index `n` reads from input position `n × 147 / 160`:
 
@@ -97,13 +97,13 @@ bool RingBuffer::write(const uint8_t* src, size_t bytes) {
 }
 ```
 
-On the output side, `UsbPcmStream.cpp` runs an elevated-priority worker managing **16 isochronous URBs** (`transferCount = 16`), each holding up to **64 packets** (`packetCount = 64`), submitted through `usbdevfs` ioctls (`USBDEVFS_URB_TYPE_ISO`). When the DAC provides an asynchronous feedback endpoint, a companion `UsbFeedback` loop reads the DAC's actual clock rate and adjusts packet frame counts dynamically so the phone's clock and the DAC's clock stay aligned.
+On the output side, `UsbPcmStream.cpp` runs an elevated-priority worker managing **16 isochronous URBs** (`transferCount = 16`), each holding up to **64 packets** (`packetCount = 64`), submitted through `usbdevfs` ioctls (`USBDEVFS_URB_TYPE_ISO`). USB audio relies on isochronous transfers rather than bulk transfers because isochronous mode reserves fixed bus bandwidth and never stalls to retry a dropped packet, which keeps playback timing predictable. Even then, the phone and the DAC run on separate quartz crystals that slowly drift apart, so a companion `UsbFeedback` loop reads the DAC's asynchronous feedback endpoint and nudges packet frame counts up or down to keep the ring buffer from overflowing or running dry.
 
 A `std::mutex` and `std::condition_variable` were easier to keep correct than a lock-free ring buffer while stabilizing URB submission, priming silence, and feedback timeouts. The tradeoff is that JNI enqueue acquires the same mutex, so a long decode stall can drain the half-second buffer and cause an underrun.
 
 ## Why 99% volume breaks DSD
 
-DSD64 is a 1-bit delta-sigma format running at 2.8224 MHz. Most USB DACs accept it over standard 24-bit PCM pipes using **DoP (DSD over PCM)**.
+DSD64 is a 1-bit delta-sigma format running at 2.8224 MHz. Instead of storing a multi-bit amplitude number at each tick like PCM, DSD encodes the waveform as a high-speed stream of single-bit pulses whose density tracks the signal level. Most USB DACs accept it over standard 24-bit PCM pipes using **DoP (DSD over PCM)**.
 
 Each 24-bit word holds 16 bits of raw DSD audio in the lower two bytes and an alternating 8-bit marker in the top byte (`0x05` on even frames, `0xFA` on odd frames):
 

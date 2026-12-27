@@ -23,7 +23,7 @@ Building that flow into **Panopticon** meant handling the practical edge cases a
 
 ## PP 58/2023
 
-Under the older PER-16/PJ/2016 rules, every monthly payroll run required a full annual calculation: multiply monthly salary by 12, subtract *biaya jabatan* and employee BPJS pension/JHT contributions, deduct annual PTKP, apply Pasal 17 brackets, and divide by 12. Any month with overtime or a bonus required running that entire annualization twice (once with the extra income and once without it) to isolate the incremental tax.
+Under the older PER-16/PJ/2016 rules, every monthly payroll run required a full annual calculation. Payroll had to multiply monthly salary by 12, subtract *biaya jabatan* (a standard 5% occupational expense deduction) and employee BPJS pension/JHT contributions, deduct annual PTKP (the non-taxable annual income threshold set by marital status and dependents), apply Pasal 17 brackets, and divide by 12. Any month with overtime or a bonus required running that entire annualization twice (once with the extra income and once without it) to isolate the incremental tax.
 
 PP 58/2023 replaces that routine for eleven months of the year with a simple lookup using two inputs:
 
@@ -71,7 +71,7 @@ export function computeMonthlyTerTax(gross: number, table: TerBracket[]): number
 }
 ```
 
-Because TER applies a flat percentage to the full monthly gross, crossing a row boundary changes the tax rate on every rupiah earned that month. In a marginal progressive system, going Rp 1 over a threshold would only tax that extra rupiah at the higher rate; under TER, it reprices the entire salary for that period.
+Because TER applies a flat percentage to the full monthly gross, crossing a row boundary changes the tax rate on every rupiah earned that month. In a marginal progressive system, going Rp 1 over a threshold only taxes that extra rupiah at the higher rate, whereas under TER it recalculates the entire salary for that period.
 
 At the Category A boundary of Rp 12.500.000 (ignoring employee BPJS so only PPh 21 moves):
 
@@ -203,4 +203,4 @@ The first pass crosses Rp 10.050.000 into the 2.25% row, and the second pass sta
 
 December annualization uses a similar loop on the annual tax allowance. Because `decTaxAllowance` increases `annualGross`, which affects `biayaJabatan` (up to the Rp 6M cap), `pkp`, and `annualTax`, Panopticon iterates up to 50 times with the allowance clamped at zero (`Math.max(0, breakdown.decemberTax)`) until consecutive passes differ by less than Rp 0.5.
 
-When a monthly net target falls inside one of the Rp 131.5k cliff gaps, the loop can alternate between two adjacent rows. Capping iterations at `table.length` guarantees the calculation terminates with a deterministic value, though inside a gap that result is an approximation. Each finalized breakdown is saved to PostgreSQL and reused directly by payslip PDFs and A1/Coretax XML exports so the historical figures remain auditable.
+When a monthly net target falls inside one of the Rp 131.5k cliff gaps, no exact gross salary produces that net figure. For example, a net target of Rp 11.950.000 in Category A computes Rp 12.447.917 at 4% (still inside the 4% row), while Rp 11.999.000 at 4% computes Rp 12.498.958 and any step past Rp 12.500.000 jumps straight to 5% and drops net pay back below Rp 12.000.000, causing adjacent rows to alternate. Capping iterations at `table.length` guarantees the calculation terminates with a deterministic value, though inside a gap that result is an approximation. Each finalized breakdown is saved to PostgreSQL and reused directly by payslip PDFs and A1/Coretax XML exports so historical figures stay easy to verify.

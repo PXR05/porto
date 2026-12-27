@@ -1,5 +1,5 @@
 ---
-title: Running a Manga Reader on Free-Tier Egress
+title: Running a Manga Reader on Free Egress
 subtitle: IndexedDB for structured records, Cache Storage for page images, cursor delta sync, and queued offline writes.
 summary: How Yorishiro stays within Supabase free-tier bandwidth by splitting browser storage and syncing only timestamp deltas.
 projectId: yorishiro
@@ -59,7 +59,7 @@ Chapter lists stay cached separately under a composite `${mangaId}:${sourceId}` 
 
 Every Cache Storage bucket embeds SvelteKit's `$service-worker` `version` (`cache-${version}`, `manga-cache-${version}`, `image-cache-${version}`, `api-cache-${version}`). On activation, a new Service Worker deletes any bucket outside the current keep-list so deploys never mix old assets with new code.
 
-For page images, the Service Worker serves `/api/image/...` using **stale-while-revalidate**. A cached response returns immediately while a background fetch refreshes it. Once `image-cache-${version}` passes 500 entries, it evicts the oldest 20% in insertion order:
+For page images, the Service Worker serves `/api/image/...` using **stale-while-revalidate**, because manga pages rarely change once published. Returning the cached response right away keeps page turns instant while a background fetch refreshes it quietly if upstream changed, whereas catalog metadata changes more often and uses Dexie-first rendering paired with delta sync instead. Once `image-cache-${version}` passes 500 entries, it evicts the oldest 20% in insertion order.
 
 ```ts
 const IMAGE_CACHE = `image-cache-${version}`;
@@ -114,9 +114,9 @@ Checking `url.searchParams.get('url')` against IndexedDB's `images` table first 
 
 ## Cursor delta sync
 
-Caching works best when it avoids both indefinite staleness and full-catalog refetches. Yorishiro renders straight from Dexie.js first, then runs a background delta sync to pull only newer rows.
+Caching works best when it avoids both stale data and full-catalog refetches, so Yorishiro renders straight from Dexie.js first and then runs a background delta sync to pull only newer rows.
 
-The client reads the latest local `updated` timestamp for manga rows and the latest `lastRead` timestamp for progress rows, then requests `/api/manga?latest=...` and `/api/progress?latest=...`. When nothing has changed, both endpoints return tiny empty payloads. When rows have changed, the server pages internally by `(updated, id)` so rows sharing the exact same millisecond still get a stable order across page boundaries.
+The client reads the latest local `updated` timestamp for manga rows and the latest `lastRead` timestamp for progress rows, then requests `/api/manga?latest=...` and `/api/progress?latest=...`. When nothing has changed, both endpoints return tiny empty payloads. When rows have changed, filtering on `updated > last` alone can skip or duplicate records that share the exact same millisecond, and `OFFSET` pagination shifts whenever new rows arrive mid-sync. The server avoids both issues by paging internally with a tuple cursor on `(updated, id)` so every page boundary has a deterministic tie-breaker.
 
 ```ts
 export async function syncManga() {
@@ -130,7 +130,7 @@ export async function syncManga() {
 }
 ```
 
-Because Yorishiro supports multiple external sources per AniList entry, `syncManga` merges changed source rows with the cached `sources` array already stored locally before calling `bulkPut`. An update to one source therefore keeps the other sources attached to the same manga intact.
+Because Yorishiro supports multiple external sources per AniList entry, `syncManga` merges changed source rows with the cached `sources` array already stored locally before calling `bulkPut`, so an update to one source keeps the other sources attached to the same manga intact.
 
 | Action | Remote work |
 | --- | --- |
@@ -143,6 +143,6 @@ Because Yorishiro supports multiple external sources per AniList entry, `syncMan
 
 Explicit offline downloads run inside the Service Worker (`handleImageDownloadProcess`). It records the chapter in `localChapters`, caches the manga and image-list API JSON in Dexie's `api` table, and fetches page images in chunks of **5 concurrent requests** with a **10-second `AbortController` timeout** per image. Each completed image is written to both `image-cache-${version}` and IndexedDB's `images` table, and deleting a downloaded chapter later removes both the chapter record and its image blobs in a single read-write Dexie transaction.
 
-For writes while offline (such as saving reading progress), the Service Worker catches failing `POST` requests when `navigator.onLine` is false, saves the URL, headers, and body into `queuedRequests`, and replies with HTTP `202`. When connectivity returns (on Service Worker activation or a `check-queued-requests` message), it replays the queue with up to **3 retry attempts** per request and posts a `background-sync` message so the UI refreshes its delta cursors.
+For writes while offline (such as saving reading progress), the Service Worker catches failing `POST` requests when `navigator.onLine` is false, saves the URL, headers, and body into `queuedRequests`, and replies with HTTP `202 Accepted`. Returning `202` lets the UI treat progress updates as optimistically accepted while still distinguishing them from a confirmed server `200`. When connectivity returns (on Service Worker activation or a `check-queued-requests` message), the Service Worker replays the queue with up to **3 retry attempts** per request, drops entries that still fail after the third attempt so a permanently bad payload cannot jam the queue, and posts a `background-sync` message so the UI refreshes its delta cursors.
 
 Uncached `GET` requests fail fast (`404` for images, `503` JSON for API calls) without modifying IndexedDB state. The account panel shows current usage via `navigator.storage.estimate()` alongside manual clear buttons, while automatic cleanup only trims `image-cache-${version}` past 500 entries and drops old versioned buckets on deploy.

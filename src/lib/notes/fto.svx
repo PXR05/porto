@@ -1,0 +1,155 @@
+---
+title: Sending Files Through NAT Over QUIC
+subtitle: Discovery, direct dial racing, QUIC-over-ICE, pinned Ed25519 fingerprints, and prefix-verified resume.
+summary: How FTO moves files directly between two Go binaries across LANs and NATs without relaying file bytes through a server.
+projectId: fto
+tags:
+  - Go
+  - QUIC
+  - ICE
+  - Networking
+  - Cloudflare Workers
+order: 0
+---
+
+<script lang="ts">
+	import FtoPathRace from '#lib/components/notes/FtoPathRace.svelte';
+	import FtoSignalBudget from '#lib/components/notes/FtoSignalBudget.svelte';
+	import FtoStreamResume from '#lib/components/notes/FtoStreamResume.svelte';
+</script>
+
+Moving a file between two machines on `localhost` takes twenty lines of `net.Listen` and `io.Copy`, yet sending that same file across two home routers runs into four harder problems at once. Neither peer knows the other's reachable address, both sit behind NAT firewalls that drop unsolicited packets, neither has a CA certificate for its IP address, and an interrupted multi-gigabyte transfer still has to verify what already landed on disk before it can resume.
+
+**[FTO](https://fto.pxr0.dev)** is a single Go binary (CLI, Bubble Tea TUI, and background daemon) that handles those four layers and transfers files directly over QUIC and TLS 1.3 without relaying file bytes through a server.
+
+## Signaling & discovery
+
+Before two machines on separate networks can send a direct packet, they need a way to swap reachable addresses, ICE credentials, and cryptographic identity out of band.
+
+FTO packs that bootstrap state into a compact versioned offer (`fto:...`) and, when NAT traversal is required, a matching answer (`fta:...`). Keys are kept short and ICE candidates are capped at four so the ticket stays small enough to paste in chat or fit inside a single UDP datagram.
+
+| Field | Purpose |
+| --- | --- |
+| `t` | 8-byte random session token verified in `MsgHello` |
+| `fp` | 16-byte SHA-256 prefix of the sender's TLS certificate |
+| `d` | Direct `ip:port` list (UPnP/NAT-PMP address first, then LAN IPv4s) |
+| `u`, `p`, `c` | ICE credentials and up to 4 candidates (`srflx`, `relay`, `hostV4`, `loop`) |
+
+Offers travel over three layers depending on what is reachable.
+
+- **LAN UDP broadcast**: When both devices share a subnet, `StartLANResponder` listens for `FTOQ:<8-byte SHA-256 of code>` and replies with `FTOR:<encoded offer>`. Hashing the code into the query avoids broadcasting the raw pairing code in cleartext on shared Wi-Fi, and short codes (`ABCD-2345`) work with zero internet access or local DNS.
+- **Cloudflare Workers Durable Object**: Across separate networks, `https://signal.fto.pxr0.dev` (`worker/src/index.ts`) holds short-lived offers, answers, and presence entries in SQLite Durable Objects. No file bytes touch the Worker, and `fto signal --addr :3000` self-hosts the same HTTP/WebSocket API.
+- **Offline tickets (`--no-signal`)**: Peers paste `fto:...` and `fta:...` strings over any existing chat or terminal with no signaling server involved.
+
+To keep Cloudflare Worker request volume low during idle periods and fast local transfers, FTO relies on two defaults.
+
+1. **Delayed WebSocket upgrade**: `HTTPSignaler.WaitAnswer` waits `defaultWaitAnswerDelay = 2s` before opening `/sessions/{code}/ws`. On a LAN or UPnP path, the direct QUIC handshake finishes inside that window and cancels `waitCtx`, so no WebSocket opens.
+2. **Hibernatable WebSockets & on-demand presence**: In daemon mode, FTO sends zero signaling requests while `peers.json` is empty. Once you save a peer, it holds one Cloudflare Hibernatable WebSocket (`/v1/ws/{peer_id}`) with no heartbeat timer, letting Cloudflare keep the edge socket open while evicting the Durable Object from memory until an incoming transfer wakes it. When a peer checks WAN presence, that lookup runs on demand and verifies an Ed25519 signature (`crypto.subtle.verify`) so nobody can spoof another peer ID.
+
+<FtoSignalBudget />
+
+## Direct race & ICE
+
+Home routers translate outbound traffic by mapping an internal `LAN IP:port` to an external `WAN IP:port` in a NAT table. Unsolicited inbound UDP packets do not match any entry in that table, so the router drops them silently.
+
+FTO tries three paths in order from lowest latency to most general.
+
+1. **LAN direct**: Both peers sit on the same local subnet with no NAT between them.
+2. **NAT-PMP / UPnP port lease**: `HostSession` in `internal/transport/connector.go` calls `nat.DefaultMapper()` (trying NAT-PMP first, then UPnP) to ask the router for a 10-minute external UDP port mapping. If granted, inbound QUIC packets reach the host directly with no hole punching.
+3. **ICE UDP hole punching**: When both peers sit behind NAT without port forwarding, `pion/ice/v4` queries STUN to discover each peer's external `srflx` (server-reflexive) address. After exchanging `fto:...` and `fta:...`, both sides send outbound UDP probes toward each other's public `ip:port` simultaneously. Each router treats its outbound probe as a valid session and opens a pinhole for the peer's reply.
+
+Local transfers should not wait for STUN or ICE timeouts before starting. `HostSession` binds a local UDP socket (`:0`) for `quic.Transport`, requests the port lease, and gathers ICE candidates in parallel.
+
+On the receiving side, `JoinSession` dials every address in `Offer.Direct` concurrently inside `dialDirectRace()`. If the receiver shares Wi-Fi with a host that has UPnP enabled, both the local LAN IP and the external UPnP address (routing back through the router's public IP) can finish the QUIC handshake at nearly the same time, leaving the receiver on one socket while the host starts reading control frames on the other.
+
+To keep both sides on the same connection, the winning dial opens a unidirectional stream and writes a single confirmation byte (`[]byte{1}`). Because the host accept loop waits for that byte on every incoming connection, it picks the first socket that sends it and closes the losing dials right away.
+
+When direct dials fail behind NAT, FTO falls back to QUIC over the punched ICE connection. Because `quic-go` expects a datagram `net.PacketConn` while `pion/ice/v4` returns a connected `*ice.Conn`, `ICEPacketConn` (`internal/transport/ice_packet_conn.go`) bridges the two interfaces.
+
+```go
+func (c *ICEPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	n, err := c.iceConn.Read(p)
+	if err != nil {
+		return 0, c.remote, err
+	}
+	return n, c.remote, nil
+}
+
+func (c *ICEPacketConn) WriteTo(p []byte, _ net.Addr) (int, error) {
+	return c.iceConn.Write(p)
+}
+```
+
+QUIC normally runs Path MTU Discovery, sending progressively larger UDP packets to find the maximum packet size a network accepts without fragmentation. Over ICE, extra STUN headers shrink the available payload size, and some consumer routers silently drop oversized probe packets instead of returning an error. `defaultQUICConfig(overICE, idleTimeout)` turns off Path MTU Discovery when `overICE` is true so packets stay at a safe baseline size, and sets larger receive windows (2 MiB initial stream, 16 MiB max stream, 32 MiB max connection) so transfers over higher-latency connections do not stall waiting for flow-control updates.
+
+<FtoPathRace />
+
+## Pinned TLS 1.3
+
+Standard HTTPS relies on Certificate Authorities (WebPKI) that verify ownership of a domain name. Peer-to-peer binaries do not have domains or static public IPs, and setting `InsecureSkipVerify: true` would leave transfers open to active man-in-the-middle interception on shared Wi-Fi or through a compromised signaling server.
+
+FTO replaces CA chains with **certificate fingerprint pinning** inside the ticket itself. Both sides require `tls.VersionTLS13` with ALPN `"fto/1"` and verify the first 16 bytes (128 bits) of `SHA-256(rawCertDER)` in constant time to avoid timing side-channels.
+
+```go
+func verifyFingerprintFunc(expected []byte) func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
+	return func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
+		if len(rawCerts) == 0 {
+			return ErrMissingPeerCertificate
+		}
+		sum := sha256.Sum256(rawCerts[0])
+		if subtle.ConstantTimeCompare(sum[:FingerprintSize], expected) != 1 {
+			return ErrFingerprintMismatch
+		}
+		return nil
+	}
+}
+```
+
+Two certificate lifecycles match the two ways FTO is used (`internal/crypto/identity.go`).
+
+- **One-off transfers**: Generate a fresh short-lived Ed25519 keypair and 24-hour self-signed certificate in memory, so nothing touches disk and the keys expire on their own.
+- **Background daemon**: Save a 10-year `fto-node` Ed25519 certificate to disk (`0600` permissions via atomic temp-file rename), so pairing two devices with `ftp:...` tickets stores their pinned fingerprints and lets future transfers authenticate without new codes.
+
+Client authentication adapts to the transport path. Over ICE, both sides exchange `fto:...` and `fta:...` tickets, so the host enables `tls.RequireAnyClientCert` and pins the receiver's fingerprint for full **mutual TLS**. On direct LAN or UPnP dials, the receiver connects immediately without sending an answer ticket back, so the receiver pins the host's certificate and proves possession of the offer by sending the 8-byte random session token in `MsgHello`, checked in constant time.
+
+## Dual streams & resume
+
+Multiplexing control messages and bulk file bytes over a single TCP stream forces either chunked framing overhead on every write or head-of-line blocking when a peer tries to cancel mid-transfer. QUIC provides independent multiplexed streams natively inside one encrypted connection, so FTO splits responsibilities across two streams.
+
+- **Stream 0 (control)**: Length-prefixed JSON messages (`[4-byte big-endian length][JSON]`, capped at 1 MiB) carrying `hello`, `accept`, `reject`, `resume_ack`, `complete`, `ack`, `cancel`, and `error`.
+- **Stream 1 (data)**: Raw file bytes for single files, or a streaming `tar` / `tar.gz` archive for directories and multi-file bundles.
+
+Resuming an interrupted transfer breaks if the receiver only reports a byte offset. If a crash left corrupted tail bytes in the partial file, or if the sender edited the source file before retrying, blindly appending from `offset` silently produces a corrupt file.
+
+For single regular files, `BuildManifest` hashes the filename, byte size, nanosecond `mtime`, and first 64 KiB into a deterministic 16-hex-char `TransferID`, then writes incoming data to a hidden staging file (`<dest>/.<safeName>.<shortID>.fto.part`) so an incomplete transfer never looks like a finished file.
+
+On reconnect after a drop, the receiver runs `InspectPartial` to hash the bytes already in `.fto.part` and sends both `resume_offset` and `partial_sha256` inside `MsgAccept`. The sender validates that prefix against the source file.
+
+```go
+func VerifyPrefixSHA256(file *os.File, offset int64, expectedHex string) (hash.Hash, bool, error) {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, false, err
+	}
+	h := sha256.New()
+	n, err := io.CopyN(h, file, offset)
+	if err != nil || n != offset || hex.EncodeToString(h.Sum(nil)) != expectedHex {
+		_, serr := file.Seek(0, io.SeekStart)
+		return sha256.New(), false, serr
+	}
+	return h, true, nil
+}
+```
+
+Returning the running `sha256.Hash` on a match avoids reading the prefix twice, because the sender can keep feeding the remaining bytes from `offset` to EOF straight into that same hasher. Once it finishes, it sends the full-file SHA-256 digest in `MsgComplete` so the receiver only renames `.fto.part` to the final path after the full digest checks out. If any byte in `.fto.part` differs or the source file changed in the meantime, `VerifyPrefixSHA256` rewinds the source file and `MsgResumeAck` resets `offset` to `0`.
+
+<FtoStreamResume />
+
+Because filenames and tar archive headers come from a remote peer, they are treated as untrusted input. Before touching disk, `internal/protocol/manifest.go` passes every entry through `SanitizeFilename` and `SafeJoin`, rejecting NUL bytes, `..` path traversal, Windows drive prefixes (`C:`), and reserved device names (`CON`, `NUL`, `COM1`, `LPT1`). If the destination path already exists, `ResolveConflictPath` appends `_1`, `_2`, and so on instead of overwriting local files.
+
+## Limits of direct P2P
+
+Direct transfer keeps server relay costs at zero and latency low, with three practical boundaries.
+
+- **Symmetric NAT and strict firewalls**: Most home routers use cone NAT, reusing one external port across destinations so STUN accurately predicts where the peer should send probes. Symmetric NATs allocate a fresh external port for every destination `ip:port`, which causes UDP hole punching to miss. Passing a user-supplied `--turn` server lets ICE fall back to a relay allocation while keeping end-to-end mutual TLS intact so the relay only sees encrypted QUIC packets.
+- **No store-and-forward**: Because no server buffers file payloads, both machines must stay online until the transfer completes.
+- **Streaming folder archives**: Single regular files resume from `.fto.part`, while directories and `--compress` bundles stream on the fly as `tar` / `tar.gz` archives so the sender does not have to write a duplicate temporary archive to disk. If interrupted mid-stream, those bundles restart from zero.
