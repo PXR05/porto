@@ -99,7 +99,7 @@
 			>
 		</a>
 	{/if}
-	{#if !project.link.startsWith('https://pxr0.pages.dev/?project=')}
+	{#if !project.link.startsWith('https://pxr0.pages.dev/?project=') || !project.link.startsWith('https://pxr0.dev/?project=')}
 		<a
 			class="text-rust w-fit underline underline-offset-4"
 			href={project.link}

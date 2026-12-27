@@ -43,7 +43,7 @@ export const projects: Record<
 			'Engineered Indonesian payroll calculations (PPh 21 TER gross/net, December annualization, BPJS), Argon2 rate-limited auth, RBAC, audit logs, and PWA push notifications.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'PostgreSQL', 'Docker'],
-		link: 'https://pxr0.pages.dev/?project=panopticon&splash=false#projects',
+		link: 'https://pxr0.dev/?project=panopticon&splash=false#projects',
 		carouselLength: 3,
 		archived: true,
 		supersededBy: 'warden'
@@ -58,7 +58,7 @@ export const projects: Record<
 			'Added AniList sync, fuzzy search, reading history, and an admin panel for source health monitoring, moderation, and database browsing.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'Supabase', 'Dexie.js'],
-		link: 'https://pxr0.pages.dev/?project=yorishiro&splash=false#projects',
+		link: 'https://pxr0.dev/?project=yorishiro&splash=false#projects',
 		carouselLength: 5,
 		highlight: true
 	},
@@ -160,14 +160,14 @@ export const projects: Record<
 	monograph: {
 		title: 'Monograph',
 		content:
-			'A note-taking app that uses Markdown for formatting and extended with various QoL features. Built using Svelte and TipTap for the text editor. Data stored locally in IndexedDB with optional backup using Google Drive.',
+			'A local-first Markdown note-taking app built with SvelteKit and TipTap. Stores hierarchical workspaces and file attachments locally in IndexedDB for offline editing, with ZIP import and export.',
 		details: [
-			'Built a Markdown note-taking app with SvelteKit and custom TipTap extensions for slash commands, block drag handles, search-and-replace, tables, KaTeX math, syntax highlighting, and live TOC.',
-			'Implemented local-first hierarchical notebook storage in IndexedDB (Dexie.js) with content hashing, versioning, full-text search, and ZIP import/export.',
-			'Added optional Google Drive OAuth sync using Better Auth and server-side Drive API endpoints for cross-device backup.'
+			'Built a local-first Markdown editor with SvelteKit and custom TipTap extensions for slash commands, block drag handles, search-and-replace, tables, KaTeX math, syntax-highlighted code blocks, and live TOC.',
+			'Implemented hierarchical multi-workspace storage in IndexedDB (Dexie.js) with raw Blob storage for inline media and file attachments, optimistic conflict checks on autosave, full-text search, and ZIP import/export.',
+			'Implemented context-aware editor and sidebar menus, drag-and-drop file organization, edit/view mode switching with preserved undo history, and customizable themes and typography.'
 		],
 		tags: ['Web', 'Svelte', 'TypeScript', 'Dexie.js', 'Markdown', 'TipTap'],
-		link: 'https://monograph.pages.dev',
+		link: 'https://monograph.pxr0.dev',
 		carouselLength: 7
 	},
 	archive: {
