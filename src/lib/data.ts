@@ -101,7 +101,7 @@ export const projects: Record<
 		],
 		tags: ['CLI', 'Go', 'QUIC', 'ICE', 'Cloudflare Workers'],
 		link: 'https://fto.pxr0.dev',
-		carouselLength: 5,
+		carouselLength: 4,
 		highlight: true
 	},
 	preprocess: {
