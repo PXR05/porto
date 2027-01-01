@@ -271,18 +271,28 @@ export const whatsappContact: Contact = {
 };
 
 export const skills: Record<string, string[]> = {
-	Languages: ['TypeScript', 'Python', 'SQL', 'Kotlin', 'PHP', 'Go', 'Java', 'C#', 'C'],
+	Languages: ['TypeScript', 'Python', 'Go', 'SQL', 'PHP', 'Kotlin'],
 	Frameworks: [
 		'SvelteKit',
 		'React',
-		'React Native',
 		'Next.js',
-		'ElysiaJS',
 		'FastAPI',
 		'Laravel',
+		'ElysiaJS',
+		'React Native',
 		'Jetpack Compose'
 	],
-	Tools: ['Docker', 'Linux', 'GitHub Actions', 'GitLab CI', 'Supabase']
+	'Databases & Infra': [
+		'PostgreSQL',
+		'SQLite',
+		'Docker',
+		'Linux',
+		'S3',
+		'REST APIs',
+		'LLM Pipelines',
+		'CI/CD (GitHub Actions, GitLab CI)',
+		'Supabase'
+	]
 };
 
 export const flatSkills: string[] = Object.values(skills).flat();
@@ -293,7 +303,7 @@ export const profile = {
 	title: 'Software Engineer',
 	location: 'Jakarta, Indonesia',
 	intro:
-		'Full-stack software engineer experienced building and operating web, mobile, and backend systems from architecture to deployment. Emphasizes practical architecture, fast iteration, and shipping reliable software under real-world constraints.'
+		'Full-Stack & Backend Software Engineer with 1.5 years of production experience shipping web platforms, REST APIs, and async AI microservices using TypeScript, Python (FastAPI), Go, Laravel, and PostgreSQL. Delivered end-to-end systems from legacy migration to containerized deployment, including an Indonesian PPh 21 payroll HRIS and an LLM-powered property analytics pipeline.'
 } as const;
 
 export const professionalExperiences: Array<{
@@ -309,12 +319,12 @@ export const professionalExperiences: Array<{
 		title: 'Software Developer',
 		company: 'Siteseeker.id',
 		content:
-			'Built and maintained the Siteseeker property platform, developing the SvelteKit frontend, contributing to the Laravel backend, and engineering a Python service with an async job queue for an LLM powered location analysis and automated PowerPoint report generation.',
+			'Built and maintained the Siteseeker property platform, developing the TypeScript/SvelteKit frontend, contributing to the Laravel REST API backend, and engineering a Python (FastAPI) service with an async job queue for LLM-powered location analysis and automated PowerPoint report generation.',
 		details: [
-			'Built and maintained the Siteseeker SvelteKit platform, implementing property discovery, interactive Google Maps/POI search, role-based portals (member, lister, admin), draft autosave, and co-broke workflows.',
+			'Built and maintained the Siteseeker TypeScript/SvelteKit platform, implementing property discovery, interactive Google Maps/POI search, role-based portals (member, lister, admin), draft autosave, and co-broke workflows.',
 			'Developed Laravel REST API features including Sanctum authentication, multi-role RBAC middleware, rate limiting, analytics tracking, S3-compatible object storage, and soft-delete recovery.',
-			'Architected a containerized FastAPI microservice with a database-backed async worker pool supporting renewable job leases, concurrency/rate throttling, and checkpointed retries.',
-			'Engineered a multi-step LLM location analysis and district-cached site brief pipeline grounded with Google Maps and Search, pairing deterministic rent-fairness stats with automated PowerPoint generation.'
+			'Architected a containerized Python (FastAPI) microservice with a database-backed async worker pool supporting renewable job leases, concurrency/rate throttling, and checkpointed retries.',
+			'Engineered a multi-step LLM location analysis and district-cached site brief pipeline grounded with Google Maps and Search, pairing deterministic rent-fairness stats with automated PowerPoint generation that cut manual property brief prep from hours to minutes.'
 		],
 		period: 'February 2026 - November 2026',
 		link: 'https://www.siteseeker.id'
@@ -323,11 +333,11 @@ export const professionalExperiences: Array<{
 		title: 'IT Consultant',
 		company: 'Siteseeker.id',
 		content:
-			'Diagnosed scalability bottlenecks in a vendor-built WordPress site and led the migration to a decoupled SvelteKit and Laravel stack aligned with team capability and long-term maintainability.',
+			'Diagnosed scalability bottlenecks in a vendor-built WordPress site and led the migration to a decoupled TypeScript/SvelteKit and Laravel stack aligned with team capability and long-term maintainability.',
 		details: [
 			'Audited the legacy vendor-built WordPress site to identify scalability, performance, and maintainability bottlenecks as product needs outgrew CMS limits.',
-			'Designed a decoupled target architecture (SvelteKit frontend, Laravel REST API, Dockerized services) aligned with team capabilities and long-term maintainability.',
-			'Led the phased migration and technical handoff from WordPress, establishing API contracts, deployment workflows, and CI/CD foundations.'
+			'Designed a decoupled target architecture (TypeScript/SvelteKit frontend, Laravel REST API, Dockerized services) aligned with team capabilities and long-term maintainability.',
+			'Led the phased migration and technical handoff from WordPress, establishing API contracts, deployment workflows, and CI/CD foundations to enable independent frontend and backend releases.'
 		],
 		period: 'October 2025 - February 2026',
 		link: 'https://www.siteseeker.id'
@@ -336,9 +346,9 @@ export const professionalExperiences: Array<{
 		title: 'Software Developer',
 		company: 'Orcid Mantis Indonesia',
 		content:
-			'Designed and built Panopticon, an HR management system with employee and manager workflows for attendance, leave requests, salary records, employee administration, and report exports.',
+			'Designed and built Panopticon, a TypeScript/SvelteKit and PostgreSQL HR management system with employee and manager workflows for attendance, leave requests, Indonesian PPh 21 payroll, employee administration, and report exports.',
 		details: [
-			'Designed and delivered Panopticon, a full-stack HRIS built with SvelteKit, Drizzle ORM, and PostgreSQL for end-to-end employee and manager operations.',
+			'Designed and delivered Panopticon, a full-stack HRIS built with TypeScript/SvelteKit, Drizzle ORM, and PostgreSQL, consolidating attendance, leave, and payroll administration into one internal platform.',
 			'Built core HR workflows including GPS-geofenced photo attendance with shift/overtime tracking, multi-approver holiday-aware leave management with automated quota accruals, and itemized reimbursements.',
 			'Engineered an Indonesian-compliant payroll engine supporting CSV-driven monthly runs, PPh 21 TER (gross/net with December annualization), BPJS deductions, RBAC, audit logging, and CSV/ZIP exports.'
 		],
@@ -359,7 +369,7 @@ export const education: Array<{
 		institution: 'BINUS University',
 		degree: "Master's",
 		major: 'Computer Science',
-		period: 'Sep 2025 - Feb 2027',
+		period: 'Expected Feb 2027 (Thesis Stage, Available Full-Time)',
 		grade: '4.00 / 4.00',
 		focus: 'Information Security Management'
 	},
@@ -372,6 +382,73 @@ export const education: Array<{
 		focus: 'Software Engineering'
 	}
 ];
+
+export type CvTrackId = 'fullstack' | 'ai-ml';
+
+export type CvProjectItem = {
+	title: string;
+	content: string;
+	details?: string[];
+	tags: string[];
+	link?: string;
+};
+
+export const cvTracks: Record<
+	CvTrackId,
+	{
+		label: string;
+		summary: string;
+		skills: Record<string, string[]>;
+		prioritizeAiExperience?: boolean;
+		extraProjects?: CvProjectItem[];
+	}
+> = {
+	fullstack: {
+		label: 'Full-Stack',
+		summary: profile.intro,
+		skills
+	},
+	'ai-ml': {
+		label: 'AI/ML',
+		summary:
+			"Software & AI Systems Engineer with 1.5 years of production experience building Python (FastAPI) async microservices, multi-step LLM pipelines, and query-adaptive hybrid information retrieval systems. Published in Procedia Computer Science (doi:10.1016/j.procs.2025.09.115) and completing a Master's thesis on calibrated ML query routing.",
+		skills: {
+			Languages: ['Python', 'SQL', 'TypeScript', 'Go', 'PHP', 'Kotlin'],
+			'AI & Frameworks': [
+				'FastAPI',
+				'LLM Pipelines',
+				'Hybrid Information Retrieval',
+				'XGBoost',
+				'SvelteKit',
+				'React',
+				'Laravel'
+			],
+			'Databases & Infra': [
+				'PostgreSQL',
+				'SQLite',
+				'Docker',
+				'Linux',
+				'S3',
+				'REST APIs',
+				'CI/CD (GitHub Actions, GitLab CI)',
+				'Supabase'
+			]
+		},
+		prioritizeAiExperience: true,
+		extraProjects: [
+			{
+				title: "Query-Adaptive Hybrid Retrieval Routing (Master's Thesis)",
+				content:
+					"Master's thesis on lightweight predictive routing for dynamic hybrid information retrieval, using calibrated XGBoost regression over 45 lexical and PCA features to balance retrieval quality and latency across sparse (BM25) and dense retrievers.",
+				details: [
+					'Formulated soft-alpha labeling over a 21-step retrieval grid weighted by NDCG sensitivity to train a calibrated XGBoost router across sparse (BM25) and dense retrievers.',
+					'Engineered 45 query features (13 lexical and 32 PCA embeddings) with feature-group ablations, beta utility tuning, and end-to-end latency evaluation against QDAP baselines.'
+				],
+				tags: ['Research', 'Python', 'XGBoost', 'BM25', 'Dense Retrieval', 'PCA']
+			}
+		]
+	}
+};
 
 export default {
 	projects,
